@@ -54,32 +54,38 @@ PDF 位于仓库 `documents/` 目录，由 `src/data/download.py` 一并拉取�
 - `images` 只是题目相关的页面窗口；证据页码是文档绝对页码。渲染时应对整篇文档渲染，页码才能对齐。
 - 图片打包（`png_files_p1.tar.gz` ≈ 3 GB、`png_files_p2.tar.gz` ≈ 2.1 GB）与 `pdf_files.tar.gz`（≈ 2.6 GB）体积大，**不要全量下载**：先按 §3 抽子集，再只取所需文档。
 
-## 3. 子集抽样协议（必须写进报告）
+## 3. 子集抽样协议（按文档，必须写进报告）
 
-全量成本过高，因此两个数据集均**抽取子集**，且必须可复现：
+瓶颈不是题目，而是 PDF：单篇 MMLongBench-Doc 平均 47.5 页，整包渲染 + 视觉编码很慢。
+因此**以文档为单位**抽子集：抽中 N 篇 PDF，保留这些文档的**全部**题目。
 
 ```bash
-# 主数据集：MMLongBench-Doc，抽 300 题
+# 主数据集：抽 30 篇文档
 python scripts/01_download_data.py --kind mmlongbench \
-  --out data/raw/mmlongbench --subset 300 --seed 42
+  --out data/raw/mmlongbench --n-docs 30 --seed 42
 
-# 辅助数据集：LongDocURL，抽 120 题（先只下 JSONL）
+# 辅助数据集：抽 20 篇文档（先只下 JSONL）
 python scripts/01_download_data.py --kind longdocurl \
-  --out data/raw/longdocurl --subset 120 --seed 42
+  --out data/raw/longdocurl --n-docs 20 --seed 42
 ```
 
-抽样规则（`src/data/subset.py`）：
-- 分层键：`is_answerable` × `doc_type`；组内打乱后轮转抽样，保证各层覆盖。
-- 每篇文档最多 `doc_cap=3` 题，提高文档多样性；不足时放宽 cap 补满。
-- 固定 `seed=42`；输出 `subset/examples.jsonl` 与 `subset/report.json`（含 qids、分布统计）。
+规则（`src/data/subset.py::document_subset`）：
+- 抽样单位 = 文档；文档按 `doc_type` 分层轮转，保证类别覆盖。
+- 抽中文档的**全部题目**都保留，不单独抽题。
+- 固定 `seed=42`；输出 `subset/examples.jsonl` 与 `subset/report.json`（doc_ids、每文档题数分布、doc_type 分布、可回答/不可回答数量）。
+- MMLongBench-Doc 第二步用 `download_documents` **只下载被抽中的 PDF**；LongDocURL 用 `scripts/01b_extract_archives.py` 从 tar.gz 里只解出抽中的文档。
 
-**报告里必须写明**：子集规模、分层分布、每文档题数上限、seed，以及相对全量的代表性风险（尤其不能只抽可回答题，否则拒答指标失效）。
+**报告里必须写明**：抽中的文档数、doc_id 列表（或附录）、题目总数、每文档题数分布、doc_type 分布、可回答性分布、seed。
+代表性风险：抽 30 篇文档时题目数不少，但文档类型若偏斜，结论的外部效度受限——所以分层是必须的。
 
 ## 4. 建议的子集规模（两周预算内）
 
-| 数据集 | 题量 | 说明 |
-|---|---|---|
-| MMLongBench-Doc | 300（全量 1082 的 ~28%） | 保留全部不可回答题比例；Full Context 只用其中 120 题做配对比较 |
-| LongDocURL | 120 | 按文档抽，避免跨数据集泛化结论被少数文档主导 |
+| 数据集 | 文档数 | 预计题量 | 预计页数 |
+|---|---|---|---|
+| MMLongBench-Doc | 30 | 约 200–260 | 约 1400 页 |
+| LongDocURL | 20 | 约 100–160 | 按文档总页数，高于 1000 页 |
 
 > 注意：Full Context 与检索方法的对比必须在**同一批题**上做配对统计（逐题比较 + 符号检验/配对 bootstrap），不要拿不同子集的均值直接比。
+
+> 备选：若推理预算仍不够，可用 `stratified_subset` 再按题抽样，但它是第二层抽样，
+> 需在报告中说明它只作用于"抽中文档内部的题目"，不能替代文档抽样。

@@ -106,5 +106,51 @@ class TestSubset(unittest.TestCase):
         self.assertEqual(len(out["examples"]), 5)
 
 
+from src.data.subset import document_subset  # noqa: E402
+
+
+class TestDocumentSubset(unittest.TestCase):
+    def _exs(self):
+        exs = []
+        for d in range(6):
+            for q in range(3):
+                exs.append(_Ex(f"q{d}_{q}", f"doc{d}", "Report" if d % 2 == 0 else "Tutorial",
+                               q != 2))
+        return exs
+
+    def test_keeps_all_questions_of_selected_docs(self):
+        exs = self._exs()
+        out = document_subset(exs, 2, seed=42)
+        self.assertEqual(out["report"]["selected_docs"], 2)
+        selected_docs = set(out["report"]["doc_ids"])
+        self.assertEqual(len(selected_docs), 2)
+        # 抽中文档的每一道题都在，且没有其他文档的题
+        for e in out["examples"]:
+            self.assertIn(e.doc_id, selected_docs)
+        for d in selected_docs:
+            got = [e for e in out["examples"] if e.doc_id == d]
+            self.assertEqual(len(got), 3)
+        self.assertEqual(len(out["examples"]), 6)
+
+    def test_deterministic(self):
+        exs = self._exs()
+        a = document_subset(exs, 3, seed=7)
+        b = document_subset(exs, 3, seed=7)
+        self.assertEqual(a["report"]["doc_ids"], b["report"]["doc_ids"])
+
+    def test_stratified_coverage(self):
+        exs = self._exs()
+        out = document_subset(exs, 2, seed=1)
+        genres = out["report"]["doc_genres"]
+        # 两类文档各 3 篇，抽 2 篇应各覆盖一类
+        self.assertEqual(set(genres), {"Report", "Tutorial"})
+
+    def test_full_when_ndocs_zero(self):
+        exs = self._exs()
+        out = document_subset(exs, 0)
+        self.assertTrue(out["report"]["full"])
+        self.assertEqual(len(out["examples"]), len(exs))
+
+
 if __name__ == "__main__":
     unittest.main()

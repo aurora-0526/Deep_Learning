@@ -64,8 +64,8 @@ pip install lightgbm scikit-learn
 # 0. 环境自检（会打印当前可用能力）
 python scripts/00_check_env.py
 
-# 1. 下载数据集（CSV + PDF 文档）
-python scripts/01_download_data.py --out data/raw/mmlongbench
+# 1. 下载数据集并按文档抽子集（抽 N 篇 PDF，保留其全部题目）
+python scripts/01_download_data.py --kind mmlongbench --out data/raw/mmlongbench --n-docs 30
 
 # 2. PDF → 页面 PNG（144 DPI）+ 页面文本
 python scripts/02_render_docs.py --pdf-dir data/raw/mmlongbench/documents --out data/pages
@@ -88,6 +88,33 @@ python scripts/07_run_qa.py --method text_rag --limit 20
 # 8. 汇总指标
 python scripts/08_aggregate.py --runs runs
 ```
+
+## 3.1 子集抽取（按文档，不是按题）
+
+PDF 体积大、渲染与视觉编码慢，所以**以文档为单位抽子集**：抽中 N 篇 PDF，保留这些文档的**全部**题目。
+
+```bash
+# 主数据集：抽 30 篇文档（约 200-260 题）
+python scripts/01_download_data.py --kind mmlongbench --out data/raw/mmlongbench --n-docs 30 --seed 42
+
+# 辅助数据集：抽 20 篇文档（只下 JSONL，PDF 另见 01b）
+python scripts/01_download_data.py --kind longdocurl --out data/raw/longdocurl --n-docs 20 --seed 42
+```
+
+产出：`{out}/subset/examples.jsonl` 与 `{out}/subset/report.json`（含 doc_ids、每文档题数分布）。
+MMLongBench-Doc 第二步会**只下载被抽中的 PDF**，不会拉全量 `documents/`。
+
+LongDocURL 的文档在 tar.gz 打包里，用 `scripts/01b_extract_archives.py` 只解出抽中的文档：
+
+```bash
+python scripts/01b_extract_archives.py \
+  --subset data/raw/longdocurl/subset/examples.jsonl \
+  --archive data/raw/longdocurl/pdf_files.tar.gz \
+  --out data/raw/longdocurl/pdfs --match pdf
+```
+
+规模参考（两周预算）：MMLongBench-Doc 抽 30 篇（约 1400 页）；LongDocURL 抽 20 篇。
+渲染 + ColQwen 编码 ~0.3-0.8 s/页，30 篇约 15-40 分钟，可在一次 2 小时会话内完成。
 
 ## 4. 数据协议（务必先读）
 

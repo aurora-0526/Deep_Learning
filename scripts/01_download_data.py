@@ -1,14 +1,18 @@
-"""下载数据集并抽取分层子集。
+"""下载数据集并按**文档**抽取子集（抽 N 篇文档，保留其全部题目）。
+
+这是推荐协议：PDF 体积大、渲染与视觉编码慢，所以以文档为单位抽。
+题目数由抽中的文档自然决定，不再单独抽题。
 
 用法示例：
-    # 主数据集，抽 300 题
-    python scripts/01_download_data.py --kind mmlongbench --out data/raw/mmlongbench --subset 300
+    # MMLongBench-Doc：先只下题目，抽 30 篇文档，再只下载这 30 篇 PDF
+    python scripts/01_download_data.py --kind mmlongbench \
+        --out data/raw/mmlongbench --n-docs 30 --seed 42
 
-    # 辅助数据集，只下题目 JSONL，抽 120 题
-    python scripts/01_download_data.py --kind longdocurl --out data/raw/longdocurl --subset 120
+    # LongDocURL：只下题目 JSONL，抽 20 篇文档
+    python scripts/01_download_data.py --kind longdocurl \
+        --out data/raw/longdocurl --n-docs 20 --seed 42
 """
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -16,9 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.data.dataset import load_examples, stats  # noqa: E402
-from src.data.download import download_dataset, download_longdocurl  # noqa: E402
+from src.data.download import download_dataset, download_documents, download_longdocurl  # noqa: E402
 from src.data.longdocurl import load_longdocurl  # noqa: E402
-from src.data.subset import stratified_subset  # noqa: E402
+from src.data.subset import document_subset  # noqa: E402
 from src.utils import log, write_json, write_jsonl  # noqa: E402
 
 
@@ -33,21 +37,22 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kind", choices=["mmlongbench", "longdocurl"], default="mmlongbench")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--subset", type=int, default=0, help="抽多少题；0 表示不限")
+    ap.add_argument("--n-docs", type=int, default=0, help="抽多少篇文档；0 表示全部")
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--doc-cap", type=int, default=3)
     ap.add_argument("--dataset", default=None)
-    ap.add_argument("--no-documents", action="store_true")
+    ap.add_argument("--no-pdfs", action="store_true", help="只抽题目，不下载 PDF")
     args = ap.parse_args()
 
     out = Path(args.out)
+
     if args.kind == "mmlongbench":
+        # 第一段：只下题目数据，先不要 documents/（几十~上百 MB，可能很大）
         result = download_dataset(
             out,
             repo_id=args.dataset or "yubo2333/MMLongBench-Doc",
-            with_documents=not args.no_documents,
+            with_documents=False,
         )
-        log(f"下载结果: {result}")
+        log(f"题目下载结果: {result}")
         files = list(find_data_files(out))
         examples = []
         for f in files:
@@ -72,19 +77,29 @@ def main():
     if not examples:
         raise SystemExit("没有读到任何题目，请检查下载结果")
 
-    sub = stratified_subset(
-        examples,
-        args.subset,
-        seed=args.seed,
-        keys=("is_answerable", "doc_type"),
-        doc_cap=args.doc_cap,
+    sub = document_subset(examples, args.n_docs, seed=args.seed)
+    rep = sub["report"]
+    log(
+        "文档子集: "
+        + str({k: v for k, v in rep.items() if k not in ("doc_ids", "questions_per_doc")})
     )
-    log(f"子集: { {k: v for k, v in sub['report'].items() if k != 'qids'} }")
+    log(f"每题分布: {rep.get('questions_per_doc')}")
+
     sub_dir = out / "subset"
     sub_dir.mkdir(parents=True, exist_ok=True)
     write_jsonl(sub_dir / "examples.jsonl", [e.to_dict() for e in sub["examples"]])
-    write_json(sub_dir / "report.json", sub["report"])
-    log(f"子集已写出: {sub_dir / 'examples.jsonl'}")
+    write_json(sub_dir / "report.json", rep)
+    log(f"子集已写出: {sub_dir / 'examples.jsonl'}（{len(sub['examples'])} 题 / {rep['selected_docs']} 篇文档）")
+
+    # 第二段：只下载被抽中文档的 PDF（MMLongBench-Doc）
+    if args.kind == "mmlongbench" and not args.no_pdfs:
+        info = download_documents(out, rep["doc_ids"])
+        log(f"PDF 下载结果: {info}")
+    elif args.kind == "longdocurl":
+        log(
+            "LongDocURL 的 PDF/PNG 在打包 tar.gz 中（pdf_files.tar.gz ≈2.6GB、"
+            "png_files_p1/p2 ≈5GB）。按需运行 scripts/01b_extract_archives.py 只解出抽中的文档。"
+        )
 
 
 if __name__ == "__main__":
