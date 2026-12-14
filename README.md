@@ -1,0 +1,132 @@
+# 多模态长文档问答中的证据选取与拒答行为研究
+
+Deep Learning 课程大作业代码仓库。
+
+**课题**：在 MMLongBench-Doc / LongDocURL 上研究「直接长上下文 vs 检索增强」的证据选取与拒答行为，
+并实现一个基于反事实数据训练的**证据补充价值排序器**，用于在有限页面预算下选出完整、有效、低冗余的证据集合。
+
+---
+
+## 1. 目录结构
+
+```
+.
+├─ configs/default.json          全局配置
+├─ src/
+│  ├─ config.py                  配置加载
+│  ├─ utils.py                   种子、日志、jsonl 工具
+│  ├─ data/
+│  │  ├─ download.py             下载 MMLongBench-Doc（CSV + documents/）
+│  │  ├─ dataset.py              字段解析、不可回答题判定
+│  │  └─ render.py               PDF → 144 DPI 页面 PNG + 页面文本
+│  ├─ retrieval/
+│  │  ├─ bm25.py                 BM25 文本检索（纯 numpy 实现）
+│  │  └─ visual.py               ColQwen / ColPali 视觉检索包装
+│  ├─ qa/
+│  │  ├─ prompts.py              QA 提示词（含拒答指令）
+│  │  └─ client.py               OpenAI 兼容多模态问答客户端
+│  ├─ selector/
+│  │  ├─ features.py             6 维证据补充价值特征
+│  │  ├─ counterfactual.py       反事实样本构造（核心创新）
+│  │  ├─ train.py                成对排序损失训练
+│  │  └─ infer.py                迭代证据选取
+│  └─ eval/
+│     ├─ answer_match.py         按 answer_format 的答案归一化与匹配
+│     ├─ metrics.py              Recall@k / AllHit / Acc / 拒答率 / 成本
+│     └─ runner.py               统一实验执行与结果落盘
+├─ scripts/                      按序号执行的 CLI 入口
+├─ tests/                        可在纯 CPU、无外部模型下运行的单测
+├─ docs/                         设计文档、数据协议、计划、AI 使用说明
+└─ report/main.tex               中文 LaTeX 报告骨架
+```
+
+## 2. 环境准备
+
+```bash
+# 1) 基础依赖（本地 CPU 也能跑数据/指标/选择器部分）
+pip install -r requirements.txt
+
+# 2) 视觉检索（ColQwen2.5）——需要 PyTorch
+#    华为云 ModelArts 昇腾：请使用 PyTorch+CANN 镜像，并确认：
+python -c "import torch; print(torch.__version__)"
+#    如需 NPU：pip install torch_npu
+
+# 3) 可选的 LightGBM 排序器（比 numpy 逻辑回归更强）
+pip install lightgbm scikit-learn
+```
+
+> **重要**：不要在 MindSpore 镜像里跑本仓库的视觉检索/QA 部分（PyTorch 生态）。
+> 数据与指标模块只依赖 numpy/pandas，任何镜像都能跑。
+
+## 3. 快速开始（按顺序）
+
+```bash
+# 0. 环境自检（会打印当前可用能力）
+python scripts/00_check_env.py
+
+# 1. 下载数据集（CSV + PDF 文档）
+python scripts/01_download_data.py --out data/raw/mmlongbench
+
+# 2. PDF → 页面 PNG（144 DPI）+ 页面文本
+python scripts/02_render_docs.py --pdf-dir data/raw/mmlongbench/documents --out data/pages
+
+# 3. 构建文本检索索引
+python scripts/03_build_bm25.py --pages data/pages --out data/index/bm25
+
+# 4. （可选）构建 ColQwen 视觉检索索引
+python scripts/04_build_visual_index.py --pages data/pages --out data/index/colqwen
+
+# 5. 构造反事实证据样本
+python scripts/05_build_counterfactual.py --data data/pages --out data/cf
+
+# 6. 训练证据选取器
+python scripts/06_train_selector.py --data data/cf --out runs/selector
+
+# 7. 跑问答实验（需要 QA API 或本地 LVLM）
+python scripts/07_run_qa.py --method text_rag --limit 20
+
+# 8. 汇总指标
+python scripts/08_aggregate.py --runs runs
+```
+
+## 4. 数据协议（务必先读）
+
+`docs/data_protocol.md` 写了已核对的真实字段与三个坑，摘要：
+
+1. `evidence_pages` / `evidence_sources` 在 CSV 里是 **Python 字面量字符串**（如 `"[5]"`、`"['Chart']"`），必须解析。
+2. **不可回答题判据是 `answer == "Not answerable"`**（`answer_format == "None"`）。
+   **不能**用 `evidence_pages == "[]"` 判定——存在可回答但证据页为空的题。
+3. 证据指标只在「可回答且 `evidence_pages` 非空」的题上计算，拒答指标分母单独定义。
+
+## 5. 实验指标
+
+| 指标 | 分母 |
+|---|---|
+| Accuracy / F1 | 可回答题 |
+| Recall@k / AllEvidenceHit | 可回答且 `evidence_pages` 非空的题 |
+| Correct Abstention Rate | 不可回答题 |
+| False Abstention Rate | 可回答题 |
+| tokens / 延迟 | 全部题 |
+
+## 6. 当前状态
+
+- [x] 数据下载、解析、渲染
+- [x] BM25 文本检索
+- [x] 反事实样本构造
+- [x] 证据选取器（numpy 逻辑回归 + 可选 LightGBM）
+- [x] 指标与答案匹配
+- [x] 测试（纯 CPU 可跑）
+- [ ] 在昇腾环境跑通 ColQwen 索引
+- [ ] 接入真实 QA API 跑全量实验
+
+## 7. 复现要求
+
+- 所有随机性使用 `configs/default.json` 中的 `seed`（默认 42）。
+- 每次运行写到 `runs/{timestamp}_{name}/`，含 `config.json`、`records.jsonl`、`metrics.json`。
+- 不要把数据集、模型权重、页面图片提交到 Git（见 `.gitignore`）。
+
+## 8. 许可与来源
+
+- MMLongBench-Doc: https://huggingface.co/datasets/yubo2333/MMLongBench-Doc （NeurIPS 2024）
+- LongDocURL: https://huggingface.co/datasets/dengchao/LongDocURL （ACL 2025）
+请以各数据集页面的许可声明为准。

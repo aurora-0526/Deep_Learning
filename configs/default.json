@@ -1,0 +1,40 @@
+{
+  "seed": 42,
+  "data": {
+    "dataset": "yubo2333/MMLongBench-Doc",
+    "raw_dir": "data/raw/mmlongbench",
+    "pages_dir": "data/pages",
+    "render_dpi": 144,
+    "image_format": "png"
+  },
+  "retrieval": {
+    "top_k": 5,
+    "candidate_k": 20,
+    "bm25_k1": 1.5,
+    "bm25_b": 0.75,
+    "visual_model": "vidore/colqwen2.5-v0.2"
+  },
+  "qa": {
+    "base_url": "https://api.openai.com/v1",
+    "model": "gpt-4o-mini",
+    "api_key_env": "OPENAI_API_KEY",
+    "max_tokens": 512,
+    "temperature": 0.0,
+    "timeout_s": 180
+  },
+  "selector": {
+    "sizes": [0, 1, 2],
+    "n_s_per_size": 5,
+    "top_k_related": 5,
+    "redundant_sim": 0.90,
+    "budget": 5,
+    "l2": 0.001,
+    "lr": 5.0,
+    "epochs": 300
+  },
+  "eval": {
+    "methods": ["full_context", "text_rag", "visual_rag"],
+    "max_examples": 0,
+    "output_root": "runs"
+  }
+}

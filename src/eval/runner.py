@@ -1,0 +1,221 @@
+"""统一实验执行器：把检索 / 选取 / 问答 / 评测串起来。
+
+方法定义（与提案的基线一一对应）：
+  full_context     全部页面图像直接进入 LVLM                      （基线 M1）
+  text_rag         BM25 选 top-k，页面文本进入 LLM                 （基线 M2）
+  visual_rag       ColQwen 选 top-k，页面图像进入 LVLM             （基线 M3）
+  mmr              相关性 + 冗余惩罚的无学习贪心选取（消融 A2 的近亲）
+  selector_bm25    以 BM25 分数为相关性特征的训练选取器
+  selector_visual  以 ColQwen 分数为相关性特征的训练选取器
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from ..data.dataset import Example
+from ..selector.counterfactual import PageContext
+from ..selector.infer import EvidenceSelector
+from ..utils import Timer, log, write_json, write_jsonl
+from .answer_match import is_correct, is_abstention
+from .metrics import compute_metrics
+
+
+class DocStore:
+    """读取 02_render_docs.py 产出的页面元信息。"""
+
+    def __init__(self, pages_dir: str | Path):
+        self.pages_dir = Path(pages_dir)
+        self._cache: Dict[str, Dict[str, Any]] = {}
+
+    def get(self, doc_id: str) -> Dict[str, Any]:
+        if doc_id not in self._cache:
+            p = self.pages_dir / "docs" / f"{doc_id}.json"
+            if not p.exists():
+                raise FileNotFoundError(f"找不到已渲染文档: {p}")
+            self._cache[doc_id] = json.loads(p.read_text(encoding="utf-8"))
+        return self._cache[doc_id]
+
+    def page_texts(self, doc_id: str, pages: List[int]) -> Dict[int, str]:
+        meta = self.get(doc_id)
+        want = set(pages)
+        return {p["page"]: p.get("text", "") for p in meta["pages"] if p["page"] in want}
+
+    def page_images(self, doc_id: str, pages: List[int]) -> List[str]:
+        meta = self.get(doc_id)
+        want = set(pages)
+        return [p["image"] for p in meta["pages"] if p["page"] in want]
+
+
+def bm25_page_scores(bm25_index, doc_id: str, question: str) -> Dict[int, float]:
+    prefix = f"{doc_id}::p"
+    raw = bm25_index.scores(question)
+    out: Dict[int, float] = {}
+    for pid, s in raw.items():
+        if pid.startswith(prefix):
+            try:
+                out[int(pid[len(prefix):])] = float(s)
+            except ValueError:
+                continue
+    return out
+
+
+def visual_page_scores(retriever, embeddings: Dict[int, Any], question: str) -> Dict[int, float]:
+    from ..retrieval.visual import late_interaction
+
+    q = retriever.encode_query(question)
+    return {page: late_interaction(q, emb) for page, emb in embeddings.items()}
+
+
+class ExperimentRunner:
+    def __init__(
+        self,
+        pages_dir: str | Path,
+        qa_client,
+        bm25_index=None,
+        visual_retriever=None,
+        embeddings_dir: str | Path | None = None,
+        config: Optional[Dict[str, Any]] = None,
+        selector: Optional[EvidenceSelector] = None,
+    ):
+        self.store = DocStore(pages_dir)
+        self.qa = qa_client
+        self.bm25 = bm25_index
+        self.visual = visual_retriever
+        self.embeddings_dir = Path(embeddings_dir) if embeddings_dir else None
+        self.cfg = config or {}
+        self.selector = selector
+        self._emb_cache: Dict[str, Dict[int, Any]] = {}
+
+    # ---------------- 检索 ----------------
+    def _visual_scores(self, doc_id: str, question: str) -> Dict[int, float]:
+        if self.visual is None or self.embeddings_dir is None:
+            raise RuntimeError("visual RAG 需要 visual_retriever 与 embeddings_dir")
+        if doc_id not in self._emb_cache:
+            from ..retrieval.visual import load_embeddings
+
+            path = self.embeddings_dir / f"{doc_id}.npz"
+            if not path.exists():
+                raise FileNotFoundError(f"缺少视觉索引: {path}")
+            self._emb_cache[doc_id] = load_embeddings(path)
+        return visual_page_scores(self.visual, self._emb_cache[doc_id], question)
+
+    def _page_scores(self, method: str, example: Example) -> Dict[int, float]:
+        if "visual" in method:
+            return self._visual_scores(example.doc_id, example.question)
+        if self.bm25 is None:
+            raise RuntimeError("text 相关方法需要 bm25_index")
+        return bm25_page_scores(self.bm25, example.doc_id, example.question)
+
+    # ---------------- 选取 ----------------
+    def select(self, method: str, example: Example) -> Dict[str, Any]:
+        meta = self.store.get(example.doc_id)
+        n_pages = meta["num_pages"]
+        top_k = int(self.cfg.get("retrieval", {}).get("top_k", 5))
+        max_images = int(self.cfg.get("eval", {}).get("max_images", 60))
+
+        if method == "full_context":
+            pages = list(range(1, n_pages + 1))
+            truncated = len(pages) > max_images
+            pages = pages[:max_images]
+            return {"pages": pages, "input": "images", "truncated": truncated}
+
+        if method in ("text_rag",):
+            sc = self._page_scores(method, example)
+            pages = sorted(sc, key=lambda p: -sc[p])[:top_k]
+            return {"pages": pages, "input": "text", "truncated": False}
+
+        if method in ("visual_rag",):
+            sc = self._page_scores(method, example)
+            pages = sorted(sc, key=lambda p: -sc[p])[:top_k]
+            return {"pages": pages, "input": "images", "truncated": False}
+
+        if method in ("mmr", "selector", "selector_bm25", "selector_visual"):
+            use_visual = method in ("selector_visual",)
+            sc = self._page_scores("visual" if use_visual else "bm25", example)
+            ctx = PageContext(
+                qid=example.qid,
+                question=example.question,
+                is_answerable=example.is_answerable,
+                n_pages=n_pages,
+                gold=example.evidence_pages,
+                page_scores=sc,
+            )
+            if method == "mmr":
+                sel = EvidenceSelector(mode="mmr", **self._selector_kwargs())
+                pages = sel.select(ctx)
+            else:
+                sel = self.selector or EvidenceSelector(**self._selector_kwargs())
+                pages = sel.select(ctx)
+            return {"pages": pages, "input": "images", "truncated": False}
+
+        raise ValueError(f"未知方法: {method}")
+
+    def _selector_kwargs(self) -> Dict[str, Any]:
+        s = self.cfg.get("selector", {})
+        return {
+            "budget": int(s.get("budget", 5)),
+            "candidate_k": int(self.cfg.get("retrieval", {}).get("candidate_k", 20)),
+        }
+
+    # ---------------- 执行 ----------------
+    def run(self, examples: List[Example], method: str, limit: int = 0) -> List[Dict[str, Any]]:
+        if limit:
+            examples = examples[:limit]
+        records: List[Dict[str, Any]] = []
+        for i, ex in enumerate(examples, 1):
+            try:
+                sel = self.select(method, ex)
+            except Exception as e:  # noqa: BLE001
+                log(f"[{i}/{len(examples)}] 选取失败 {ex.qid}: {e}")
+                continue
+            pages = sel["pages"]
+            with Timer() as t:
+                if sel["input"] == "text":
+                    texts = self.store.page_texts(ex.doc_id, pages)
+                    resp = self.qa.ask(ex.question, page_texts=texts)
+                else:
+                    images = self.store.page_images(ex.doc_id, pages)
+                    resp = self.qa.ask(
+                        ex.question, page_images=images, page_numbers=pages
+                    )
+            rec = {
+                "qid": ex.qid,
+                "doc_id": ex.doc_id,
+                "doc_type": ex.doc_type,
+                "method": method,
+                "question": ex.question,
+                "is_answerable": ex.is_answerable,
+                "answer_format": ex.answer_format,
+                "gold_answer": ex.answer,
+                "gold_evidence": ex.evidence_pages,
+                "selected_pages": pages,
+                "input_mode": sel["input"],
+                "truncated": sel.get("truncated", False),
+                "answer": resp.get("answer", ""),
+                "abstain": bool(resp.get("abstain", False)),
+                "model_cited_pages": resp.get("evidence_pages", []),
+                "parsed": resp.get("parsed", False),
+                "tokens_in": resp.get("tokens_in", 0),
+                "tokens_out": resp.get("tokens_out", 0),
+                "latency_s": resp.get("latency_s", round(t.elapsed, 3)),
+                "wall_s": round(t.elapsed, 3),
+            }
+            rec["correct"] = is_correct(rec)
+            records.append(rec)
+            if i % 10 == 0:
+                log(f"[{method}] {i}/{len(examples)} 完成")
+        return records
+
+    def run_and_save(
+        self, examples: List[Example], method: str, output_dir: str | Path, limit: int = 0
+    ) -> Dict[str, Any]:
+        output_dir = Path(output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        records = self.run(examples, method, limit=limit)
+        write_jsonl(output_dir / "records.jsonl", records)
+        metrics = compute_metrics(records, k=int(self.cfg.get("retrieval", {}).get("top_k", 5)))
+        write_json(output_dir / "metrics.json", metrics)
+        log(f"[{method}] 指标: {metrics}")
+        return metrics

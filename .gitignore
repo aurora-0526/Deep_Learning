@@ -1,0 +1,25 @@
+# 数据与产物（体积大，不入库）
+data/
+runs/
+*.npy
+*.npz
+*.pt
+*.ckpt
+*.faiss
+
+# 页面图片
+**/pages/
+**/*.png
+**/*.jpg
+**/*.pdf
+!docs/**/*.pdf
+
+# 环境与密钥
+.env
+*.pem
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/

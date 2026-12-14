@@ -1,0 +1,96 @@
+"""运行问答实验。
+
+示例：
+    python scripts/07_run_qa.py --subset-file data/raw/mmlongbench/subset/examples.jsonl \
+        --pages data/pages --bm25 data/index/bm25.json --method text_rag --limit 20
+"""
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from src.config import load_config, resolve_api_key  # noqa: E402
+from src.data.dataset import load_examples  # noqa: E402
+from src.eval.runner import ExperimentRunner  # noqa: E402
+from src.qa.client import DummyQAClient, QAClient  # noqa: E402
+from src.retrieval.bm25 import BM25Index  # noqa: E402
+from src.selector.infer import EvidenceSelector  # noqa: E402
+from src.selector.train import load_weights  # noqa: E402
+from src.utils import log, make_run_dir, write_json  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", default=None, help="题目文件")
+    ap.add_argument("--subset-file", default=None)
+    ap.add_argument("--pages", default="data/pages")
+    ap.add_argument("--bm25", default="data/index/bm25.json")
+    ap.add_argument("--embeddings", default="data/index/colqwen")
+    ap.add_argument("--method", default="text_rag")
+    ap.add_argument("--weights", default=None, help="selector 方法需要")
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--config", default=None)
+    ap.add_argument("--out", default="runs")
+    ap.add_argument("--dummy", action="store_true", help="用假 QA 冒烟测试，不调 API")
+    args = ap.parse_args()
+
+    cfg = load_config(args.config)
+    data_path = args.subset_file or args.data
+    if not data_path:
+        raise SystemExit("需要 --data 或 --subset-file")
+    examples = load_examples(data_path)
+    log(f"题目数: {len(examples)}")
+
+    bm25 = None
+    if Path(args.bm25).exists():
+        bm25 = BM25Index.load(args.bm25)
+    else:
+        log(f"警告: 未找到 BM25 索引 {args.bm25}")
+
+    visual = None
+    emb_dir = None
+    if "visual" in args.method:
+        from src.retrieval.visual import VisualRetriever
+
+        visual = VisualRetriever(cfg["retrieval"]["visual_model"])
+        emb_dir = args.embeddings
+
+    selector = None
+    if "selector" in args.method:
+        weights = load_weights(args.weights) if args.weights else None
+        selector = EvidenceSelector(
+            weights=weights,
+            budget=cfg["selector"]["budget"],
+            candidate_k=cfg["retrieval"]["candidate_k"],
+        )
+
+    qa = DummyQAClient() if args.dummy else QAClient(
+        base_url=cfg["qa"]["base_url"],
+        model=cfg["qa"]["model"],
+        api_key=resolve_api_key(cfg),
+        max_tokens=cfg["qa"]["max_tokens"],
+        temperature=cfg["qa"]["temperature"],
+        timeout_s=cfg["qa"]["timeout_s"],
+    )
+
+    runner = ExperimentRunner(
+        pages_dir=args.pages,
+        qa_client=qa,
+        bm25_index=bm25,
+        visual_retriever=visual,
+        embeddings_dir=emb_dir,
+        config=cfg,
+        selector=selector,
+    )
+
+    run_dir = make_run_dir(args.out, args.method)
+    write_json(run_dir / "config.json", cfg)
+    metrics = runner.run_and_save(examples, args.method, run_dir, limit=args.limit)
+    log(f"结果目录: {run_dir}")
+    log(f"指标: {metrics}")
+
+
+if __name__ == "__main__":
+    main()

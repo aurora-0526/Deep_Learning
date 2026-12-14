@@ -1,0 +1,110 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from src.data.dataset import (  # noqa: E402
+    load_examples,
+    parse_list_field,
+    row_to_example,
+    stats,
+)
+from src.data.subset import stratified_subset  # noqa: E402
+
+
+class TestParse(unittest.TestCase):
+    def test_list_field(self):
+        self.assertEqual(parse_list_field("[5]"), [5])
+        self.assertEqual(parse_list_field("[5, 7]"), [5, 7])
+        self.assertEqual(parse_list_field("['Chart']"), ["Chart"])
+        self.assertEqual(parse_list_field("[]"), [])
+        self.assertEqual(parse_list_field("None"), [])
+        self.assertEqual(parse_list_field([1, 2]), [1, 2])
+
+    def test_answerable_rule(self):
+        # 不可回答题：answer == Not answerable 且 answer_format == None
+        ex = row_to_example(
+            {"question": "q", "answer": "Not answerable", "answer_format": "None",
+             "evidence_pages": "[]", "evidence_sources": "[]", "doc_id": "d"}
+        )
+        self.assertFalse(ex.is_answerable)
+        self.assertFalse(ex.has_evidence_pages)
+
+        # 可回答但 evidence_pages 为空（数值题）——不能被判为不可回答
+        ex2 = row_to_example(
+            {"question": "q", "answer": "9259", "answer_format": "Int",
+             "evidence_pages": "[]", "evidence_sources": "['Table']", "doc_id": "d"}
+        )
+        self.assertTrue(ex2.is_answerable)
+        self.assertFalse(ex2.has_evidence_pages)
+
+    def test_load_examples(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "ex.jsonl"
+            rows = [
+                {"qid": "a", "doc_id": "doc1", "doc_type": "Report", "question": "q1",
+                 "answer": "42", "answer_format": "Int", "evidence_pages": "[3]",
+                 "evidence_sources": "['Table']"},
+                {"qid": "b", "doc_id": "doc1", "doc_type": "Report", "question": "q2",
+                 "answer": "Not answerable", "answer_format": "None",
+                 "evidence_pages": "[]", "evidence_sources": "[]"},
+            ]
+            p.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+            exs = load_examples(p)
+            self.assertEqual(len(exs), 2)
+            self.assertEqual(exs[0].evidence_pages, [3])
+            self.assertEqual(exs[0].evidence_sources, ["Table"])
+            st = stats(exs)
+            self.assertEqual(st["total"], 2)
+            self.assertEqual(st["unanswerable"], 1)
+            self.assertEqual(st["answerable_with_evidence_pages"], 1)
+            self.assertEqual(st["documents"], 1)
+
+
+class _Ex:
+    def __init__(self, qid, doc_id, doc_type, answerable):
+        self.qid = qid
+        self.doc_id = doc_id
+        self.doc_type = doc_type
+        self.is_answerable = answerable
+        self.evidence_pages = []
+        self.evidence_sources = []
+        self.answer = "x"
+        self.answer_format = "Str"
+        self.question = "q"
+
+
+class TestSubset(unittest.TestCase):
+    def test_size_and_determinism(self):
+        exs = [_Ex(f"q{i}", f"d{i // 5}", "Report", i % 2 == 0) for i in range(60)]
+        a = stratified_subset(exs, 20, seed=7)
+        b = stratified_subset(exs, 20, seed=7)
+        self.assertEqual(len(a["examples"]), 20)
+        self.assertEqual([e.qid for e in a["examples"]], [e.qid for e in b["examples"]])
+        self.assertLessEqual(a["report"]["documents"], len(exs))
+
+    def test_doc_cap_preferred(self):
+        exs = [_Ex(f"q{i}", "d0", "Report", True) for i in range(30)] + [
+            _Ex(f"r{i}", f"d{i + 1}", "Report", True) for i in range(30)
+        ]
+        out = stratified_subset(exs, 10, seed=1, doc_cap=2)
+        self.assertEqual(len(out["examples"]), 10)
+        # 有足够多的其他文档时，任何文档都不应超过 cap
+        from collections import Counter
+
+        c = Counter(e.doc_id for e in out["examples"])
+        self.assertLessEqual(max(c.values()), 2)
+
+    def test_full_when_large(self):
+        exs = [_Ex(f"q{i}", "d0", "Report", True) for i in range(5)]
+        out = stratified_subset(exs, 0)
+        self.assertTrue(out["report"]["full"])
+        self.assertEqual(len(out["examples"]), 5)
+
+
+if __name__ == "__main__":
+    unittest.main()

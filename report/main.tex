@@ -1,0 +1,124 @@
+% !TEX program = xelatex
+\documentclass[UTF8,a4paper,11pt]{ctexart}
+
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{multirow}
+\usepackage{caption}
+
+\title{多模态长文档问答中的证据选取与拒答行为研究}
+\author{肖鸣冉 \quad 杨昊萱}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+本文研究多模态长文档问答中的证据选取与拒答行为。针对\textbf{【问题】}，
+提出\textbf{【方法】}，其关键在于\textbf{【关键设计】}。
+在 MMLongBench-Doc 子集（$\times$ 题）与 LongDocURL 子集（$\times$ 题）上，
+该方法相比最强基线\textbf{【基线名】}将\textbf{【指标】}从 \textbf{【x】} 提升到 \textbf{【y】}，
+同时\textbf{【成本】}仅增加 \textbf{【z】}。
+消融表明收益主要来自\textbf{【模块】}；误差分析显示主要失败类型为\textbf{【类型】}。
+\end{abstract}
+
+\section{引言}
+\subsection{任务背景}
+【长文档、多模态、长上下文与检索增强的背景】
+
+\subsection{研究问题}
+\begin{itemize}
+  \item RQ1：检索增强是否优于直接长上下文？翻转条件是什么？
+  \item RQ2：证据不足/高相关无效证据下，模型是否被诱导强答？
+\end{itemize}
+
+\subsection{挑战}
+【长上下文定位、多模态理解、跨页整合、证据充分性判断、计算成本】
+
+\subsection{贡献}
+\begin{enumerate}
+  \item 构建/使用了 \textbf{【子集与协议】}，系统性比较三种范式。
+  \item 提出基于反事实证据构造的证据补充价值排序器。
+  \item 给出分层分析与失败边界。
+\end{enumerate}
+
+\section{相关工作}
+% 至少 10 篇：LongBench v2, MMLongBench-Doc, MMLongBench, LongDocURL,
+% ColPali, ColQwen, Lost in the Middle, RAG, Self-RAG, FLARE, RAGAS, LoRA
+【至少 10 篇，比较差异】
+
+\section{方法}
+\subsection{问题定义与符号}
+【$q, E, S, c, y$ 定义】
+
+\subsection{反事实证据样本构造}
+【四类样本表：Pos-New / Neg-Redundant / Neg-Related-Useless / Neg-Irrelevant】
+
+\subsection{证据补充价值排序器}
+【6 维特征表 + 损失函数】
+
+\subsection{迭代证据选取}
+【伪代码 / 流程图】
+
+\section{实验}
+\subsection{数据集与划分}
+【两个数据集的子集规模、分层、seed、许可证】
+
+\subsection{基线}
+【M1 Full Context, M2 Text RAG, M3 Visual RAG, M4 Standard Supervised RAG】
+
+\subsection{指标}
+【Accuracy/F1, Recall@k, AllEvidenceHit, Correct/False Abstention, tokens, latency】
+
+\subsection{主结果}
+\begin{table}[htbp]
+\centering
+\caption{主结果}
+\begin{tabular}{lccccc}
+\toprule
+方法 & Accuracy & Recall@5 & AllHit@5 & CorrectAbstain & AvgTokens \\
+\midrule
+Full Context & & & & & \\
+Text RAG & & & & & \\
+Visual RAG & & & & & \\
+Ours & & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{分层分析}
+【按文档长度、是否跨页、证据模态、任务类别】
+
+\subsection{消融实验}
+【A1–A4】
+
+\subsection{误差分析}
+【≥3 个失败案例，分类分布，适用边界】
+
+\section{结论与局限}
+【回答研究问题；局限性；下一步】
+
+\appendix
+\section{AI 使用说明}
+【见 AI_USAGE.md，≥3 案例 + 未采纳建议理由】
+
+\section{队员分工}
+【见 CONTRIBUTION.md】
+
+\section{复现命令}
+\begin{verbatim}
+python scripts/01_download_data.py --kind mmlongbench --subset 300
+python scripts/02_render_docs.py --pdf-dir data/raw/mmlongbench/documents --out data/pages
+python scripts/03_build_bm25.py
+python scripts/05_build_counterfactual.py --data data/raw/mmlongbench/subset/examples.jsonl
+python scripts/06_train_selector.py
+python scripts/07_run_qa.py --subset-file ... --method text_rag
+python scripts/08_aggregate.py
+\end{verbatim}
+
+\bibliographystyle{plain}
+\end{document}
