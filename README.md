@@ -110,6 +110,44 @@ python scripts/07_run_qa.py --subset-file ... --pages data/pages --bm25 data/ind
   --method selector_bm25 --weights runs/selector_a1/weights.json --limit 20
 ```
 
+**消融 A2（去掉已选集合 S 建模）**：构造样本时把依赖 S 的特征列置零：
+
+```bash
+python scripts/05_build_counterfactual.py \
+  --subset-file data/raw/mmlongbench/subset/examples.jsonl \
+  --pages data/pages --bm25 data/index/bm25.json \
+  --disable-features max_sim_cS,mean_sim_cS,novelty,modality_gap --out data/cf_a2
+python scripts/06_train_selector.py --samples data/cf_a2/samples.jsonl --out runs/selector_a2
+```
+
+**消融 A3（去掉成对排序损失，只留 BCE）**：
+
+```bash
+python scripts/06_train_selector.py --samples data/cf/samples.jsonl --no-pairwise --out runs/selector_a3
+```
+
+**消融 A4（不做迭代，一次性打分取 Top-k）**：
+
+```bash
+python scripts/07_run_qa.py --subset-file ... --pages data/pages --bm25 data/index/bm25.json \
+  --method selector_bm25 --weights runs/selector/weights.json --no-iterate --limit 20
+```
+
+**Full Context 的页面上限**默认 60，可用 `--max-images` 覆盖：
+
+```bash
+python scripts/07_run_qa.py ... --method full_context --max-images 40
+```
+
+**误差分析**：先抽 100 条失败案例，人工填 `manual_type` 后汇总：
+
+```bash
+python scripts/09_error_analysis.py --records runs/<run>/records.jsonl --n 100 --out error_cases.csv
+python scripts/09_error_analysis.py --mode summarize --labels error_cases.csv --out error_summary.json
+```
+
+`records.jsonl` 现在额外记录 `doc_pages`、`evidence_sources`、`n_gold_pages`，可直接用于分层统计。
+
 ## 3.1 子集抽取（按文档，不是按题）
 
 PDF 体积大、渲染与视觉编码慢，所以**以文档为单位抽子集**：抽中 N 篇 PDF，保留这些文档的**全部**题目。
@@ -161,8 +199,9 @@ python scripts/01b_extract_archives.py \
 - [x] 数据下载、解析、渲染
 - [x] 页面模态检测（Text/Image/Table/Chart/Layout，启发式）
 - [x] BM25 文本检索
-- [x] 反事实样本构造（含消融 A1：`--no-counterfactual`）
-- [x] 证据选取器（numpy 逻辑回归；缺少 `--weights` 时脚本会报错）
+- [x] 反事实样本构造（含消融 A1：`--no-counterfactual`；A2：`--disable-features`）
+- [x] 证据选取器（numpy 逻辑回归；A3：`--no-pairwise`；A4：`--no-iterate`）
+- [x] 误差分析辅助（`09_error_analysis.py`：分层抽样 + 自动归类 + 汇总）
 - [x] 指标与答案匹配
 - [x] 测试（纯 CPU 可跑）
 - [ ] 在昇腾环境跑通 ColQwen 索引

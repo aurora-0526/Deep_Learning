@@ -65,12 +65,12 @@ L_pairwise = -mean log σ( w·f(q,S,c⁺) − w·f(q,S,c⁻) )
 
 ## 4. 消融
 
-| 编号 | 配置 |
-|---|---|
-| A1 | 去掉反事实负样本（只用常规相关性负样本）—— 用 `05 --no-counterfactual` 生成 |
-| A2 | 去掉已选集合 S 建模（特征中不含 max/mean sim） |
-| A3 | 去掉成对排序损失（只留 BCE） |
-| A4 | 不迭代（一次性打分取 Top-k） |
+| 编号 | 配置 | 实现 |
+|---|---|---|
+| A1 | 去掉反事实负样本（只用常规相关性负样本） | `05 --no-counterfactual` |
+| A2 | 去掉已选集合 S 建模（特征中不含 max/mean sim） | `05 --disable-features max_sim_cS,mean_sim_cS,novelty,modality_gap` |
+| A3 | 去掉成对排序损失（只留 BCE） | `06 --no-pairwise` |
+| A4 | 不迭代（一次性打分取 Top-k） | `07 --no-iterate` |
 
 ## 5. 指标与分母
 

@@ -157,6 +157,7 @@ class ExperimentRunner:
         return {
             "budget": int(s.get("budget", 5)),
             "candidate_k": int(self.cfg.get("retrieval", {}).get("candidate_k", 20)),
+            "iterative": bool(s.get("iterative", True)),
         }
 
     # ---------------- 执行 ----------------
@@ -184,12 +185,15 @@ class ExperimentRunner:
                 "qid": ex.qid,
                 "doc_id": ex.doc_id,
                 "doc_type": ex.doc_type,
+                "doc_pages": self.store.get(ex.doc_id).get("num_pages", 0),
                 "method": method,
                 "question": ex.question,
                 "is_answerable": ex.is_answerable,
                 "answer_format": ex.answer_format,
                 "gold_answer": ex.answer,
                 "gold_evidence": ex.evidence_pages,
+                "evidence_sources": list(ex.evidence_sources),
+                "n_gold_pages": len(ex.evidence_pages),
                 "selected_pages": pages,
                 "input_mode": sel["input"],
                 "truncated": sel.get("truncated", False),

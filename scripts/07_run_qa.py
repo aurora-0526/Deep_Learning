@@ -34,9 +34,19 @@ def main():
     ap.add_argument("--config", default=None)
     ap.add_argument("--out", default="runs")
     ap.add_argument("--dummy", action="store_true", help="用假 QA 冒烟测试，不调 API")
+    ap.add_argument(
+        "--no-iterate",
+        action="store_true",
+        help="消融 A4：证据选取不做迭代，一次性打分取 Top-k",
+    )
+    ap.add_argument("--max-images", type=int, default=None, help="Full Context 的页面数上限")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
+    if args.no_iterate:
+        cfg.setdefault("selector", {})["iterative"] = False
+    if args.max_images is not None:
+        cfg.setdefault("eval", {})["max_images"] = int(args.max_images)
     data_path = args.subset_file or args.data
     if not data_path:
         raise SystemExit("需要 --data 或 --subset-file")
@@ -68,6 +78,7 @@ def main():
             weights=load_weights(args.weights),
             budget=cfg["selector"]["budget"],
             candidate_k=cfg["retrieval"]["candidate_k"],
+            iterative=bool(cfg["selector"].get("iterative", True)),
         )
 
     qa = DummyQAClient() if args.dummy else QAClient(

@@ -65,6 +65,21 @@ class TestCounterfactual(unittest.TestCase):
         for s in self.samples:
             self.assertEqual(len(s["features"]), 6)
 
+    def test_disabled_features_zeroed(self):
+        """消融 A2：去 S 建模 → max/mean sim、novelty、modality_gap 四列置零。"""
+        out = build_dataset(
+            [self.ctx],
+            sizes=(0, 1),
+            n_s_per_size=5,
+            candidate_k=4,
+            disabled_features=("max_sim_cS", "mean_sim_cS", "novelty", "modality_gap"),
+            seed=0,
+        )
+        for s in out["samples"]:
+            for i in (1, 2, 3, 4):
+                self.assertEqual(s["features"][i], 0.0)
+            self.assertIn("disabled_features", out["stats"])
+
     def test_no_counterfactual_ablation(self):
         """消融 A1：不做反事实 → 无冗余类负样本、无标签翻转。"""
         out = build_dataset(
@@ -109,6 +124,25 @@ class TestTraining(unittest.TestCase):
         self.assertEqual(pages[0], 1)
         self.assertNotIn(4, pages)
         self.assertIn(2, pages)
+
+    def test_train_bce_only(self):
+        """消融 A3：去掉成对损失，只用 BCE 仍可训练。"""
+        out = build_dataset(
+            [make_ctx()], sizes=(0, 1), n_s_per_size=10, candidate_k=4, seed=0
+        )
+        X, y, groups = split_xy(out["samples"])
+        w = train(X, y, groups, epochs=50, pairwise_weight=0.0, bce_weight=1.0, verbose=False)
+        self.assertEqual(w.shape[0], 6)
+        self.assertTrue(np.isfinite(w).all())
+
+    def test_selector_non_iterative(self):
+        """消融 A4：不迭代 → 一次性打分取 top-k。"""
+        weights = np.array([1.0, 0, 0, 0, 0, 0], dtype=np.float32)
+        sel = EvidenceSelector(
+            weights=weights, budget=2, candidate_k=4, mode="learned", iterative=False
+        )
+        pages = sel.select(make_ctx())
+        self.assertEqual(pages, [1, 2])
 
 
 if __name__ == "__main__":

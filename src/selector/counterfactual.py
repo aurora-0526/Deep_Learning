@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
-from .features import FEATURE_DIM, compute_features, page_similarity
+from .features import FEATURE_DIM, FEATURE_NAMES, compute_features, page_similarity
 
 
 @dataclass
@@ -151,9 +151,14 @@ def build_dataset(
     n_neg_per_type: int = 4,
     candidate_k: int = 20,
     use_counterfactual: bool = True,
+    disabled_features: Sequence[str] = (),
     seed: int = 42,
 ) -> Dict[str, Any]:
-    """批量构造，返回 {samples, stats}。"""
+    """批量构造，返回 {samples, stats}。
+
+    disabled_features：把这些特征列置零（用于消融 A2：去掉已选集合 S 的建模）。
+    置零后训练时对应权重梯度恒为 0，推理时即使特征非零也乘 0，等价于移除该特征。
+    """
     rng = np.random.default_rng(seed)
     all_samples: List[Dict[str, Any]] = []
     skipped = 0
@@ -173,6 +178,13 @@ def build_dataset(
             skipped += 1
         all_samples.extend(s)
 
+    disabled = [f for f in disabled_features if f in FEATURE_NAMES]
+    if disabled:
+        idxs = [FEATURE_NAMES.index(f) for f in disabled]
+        for s in all_samples:
+            for i in idxs:
+                s["features"][i] = 0.0
+
     type_counts: Dict[str, int] = {}
     for s in all_samples:
         type_counts[s["neg_type"]] = type_counts.get(s["neg_type"], 0) + 1
@@ -186,6 +198,7 @@ def build_dataset(
         "by_type": type_counts,
         "feature_dim": FEATURE_DIM,
         "use_counterfactual": bool(use_counterfactual),
+        "disabled_features": disabled,
     }
     return {"samples": all_samples, "stats": stats}
 

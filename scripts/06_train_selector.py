@@ -24,6 +24,13 @@ def main():
     ap.add_argument("--out", default="runs/selector")
     ap.add_argument("--config", default=None)
     ap.add_argument("--test-ratio", type=float, default=0.2)
+    ap.add_argument(
+        "--no-pairwise",
+        action="store_true",
+        help="消融 A3：去掉成对排序损失，只用 BCE",
+    )
+    ap.add_argument("--bce-weight", type=float, default=None)
+    ap.add_argument("--pairwise-weight", type=float, default=None)
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -42,7 +49,27 @@ def main():
 
     X, y, groups = split_xy(train_samples)
     s = cfg["selector"]
-    w = train(X, y, groups, lr=s["lr"], epochs=s["epochs"], l2=s["l2"])
+    pairwise_weight = (
+        0.0
+        if args.no_pairwise
+        else float(args.pairwise_weight if args.pairwise_weight is not None else s.get("pairwise_weight", 1.0))
+    )
+    bce_weight = (
+        float(args.bce_weight)
+        if args.bce_weight is not None
+        else (1.0 if args.no_pairwise else float(s.get("bce_weight", 0.1)))
+    )
+    log(f"损失权重: pairwise={pairwise_weight}, bce={bce_weight}")
+    w = train(
+        X,
+        y,
+        groups,
+        lr=s["lr"],
+        epochs=s["epochs"],
+        l2=s["l2"],
+        bce_weight=bce_weight,
+        pairwise_weight=pairwise_weight,
+    )
 
     log("特征权重:")
     from src.selector.features import FEATURE_NAMES

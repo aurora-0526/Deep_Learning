@@ -30,11 +30,15 @@
     "budget": 5,
     "l2": 0.001,
     "lr": 5.0,
-    "epochs": 300
+    "epochs": 300,
+    "bce_weight": 0.1,
+    "pairwise_weight": 1.0,
+    "iterative": true
   },
   "eval": {
     "methods": ["full_context", "text_rag", "visual_rag"],
     "max_examples": 0,
+    "max_images": 60,
     "output_root": "runs"
   }
 }

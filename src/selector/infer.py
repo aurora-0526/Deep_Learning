@@ -31,12 +31,36 @@ class EvidenceSelector:
         candidate_k: int = 20,
         mode: str = "learned",
         mmr_lambda: float = 0.6,
+        iterative: bool = True,
     ):
         self.weights = np.asarray(weights if weights is not None else DEFAULT_WEIGHTS, dtype=np.float32)
         self.budget = budget
         self.candidate_k = candidate_k
         self.mode = mode
         self.mmr_lambda = mmr_lambda
+        self.iterative = iterative
+
+    def _select_oneshot(self, ctx: PageContext, cands: List[int]) -> List[int]:
+        """消融 A4：不做迭代，S 恒为空，一次性打分取前 budget 个。"""
+        if self.mode == "learned":
+            scores = {
+                c: float(
+                    compute_features(
+                        page=c,
+                        page_scores=ctx.page_scores,
+                        page_vectors=ctx.page_vectors,
+                        selected=[],
+                        all_pages=ctx.pages,
+                        modalities=ctx.modalities,
+                    )
+                    @ self.weights
+                )
+                for c in cands
+            }
+        else:
+            scores = {c: ctx.page_scores.get(c, 0.0) for c in cands}
+        ranked = sorted(scores, key=lambda c: -scores[c])
+        return ranked[: self.budget]
 
     def _candidates(self, ctx: PageContext) -> List[int]:
         ranked = sorted(ctx.pages, key=lambda p: -ctx.page_scores.get(p, 0.0))
@@ -44,6 +68,8 @@ class EvidenceSelector:
 
     def select(self, ctx: PageContext) -> List[int]:
         cands = self._candidates(ctx)
+        if not self.iterative:
+            return self._select_oneshot(ctx, cands)
         S: List[int] = []
         while len(S) < self.budget and len(S) < len(cands):
             rest = [c for c in cands if c not in S]

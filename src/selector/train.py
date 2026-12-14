@@ -37,48 +37,60 @@ def train(
     epochs: int = 300,
     l2: float = 1e-3,
     bce_weight: float = 0.1,
+    pairwise_weight: float = 1.0,
     verbose: bool = True,
 ) -> np.ndarray:
-    """返回权重向量 w（维度 = X.shape[1]）。"""
+    """返回权重向量 w（维度 = X.shape[1]）。
+
+    pairwise_weight=0 且 bce_weight>0 即消融 A3（只留 BCE，无成对排序损失）。
+    """
     X = np.asarray(X, dtype=np.float32)
     y = np.asarray(y, dtype=np.float32)
+    if pairwise_weight <= 0 and bce_weight <= 0:
+        raise ValueError("pairwise_weight 与 bce_weight 不能同时为 0")
     w = np.zeros(X.shape[1], dtype=np.float32)
 
-    # 按 (q, S) 分组，取正负对
-    by_group: Dict[Any, Dict[str, List[int]]] = {}
-    for i, g in enumerate(groups):
-        d = by_group.setdefault(g, {"pos": [], "neg": []})
-        d["pos" if y[i] == 1 else "neg"].append(i)
-
-    pairs: List[Tuple[int, int]] = []
-    for d in by_group.values():
-        if d["pos"] and d["neg"]:
-            for p in d["pos"]:
-                for n in d["neg"]:
-                    pairs.append((p, n))
-    if not pairs:
-        raise RuntimeError("没有可用的正负样本对，请检查反事实样本构造")
-    pairs_arr = np.asarray(pairs, dtype=np.int64)
-    if verbose:
-        log(f"训练样本 {len(X)}，正负对 {len(pairs_arr)}，特征 {X.shape[1]} 维")
+    pairs_arr = None
+    if pairwise_weight > 0:
+        # 按 (q, S) 分组，取正负对
+        by_group: Dict[Any, Dict[str, List[int]]] = {}
+        for i, g in enumerate(groups):
+            d = by_group.setdefault(g, {"pos": [], "neg": []})
+            d["pos" if y[i] == 1 else "neg"].append(i)
+        pairs: List[Tuple[int, int]] = []
+        for d in by_group.values():
+            if d["pos"] and d["neg"]:
+                for p in d["pos"]:
+                    for n in d["neg"]:
+                        pairs.append((p, n))
+        if not pairs:
+            raise RuntimeError("没有可用的正负样本对，请检查反事实样本构造")
+        pairs_arr = np.asarray(pairs, dtype=np.int64)
+        if verbose:
+            log(f"训练样本 {len(X)}，正负对 {len(pairs_arr)}，特征 {X.shape[1]} 维")
 
     for ep in range(epochs):
-        d = X[pairs_arr[:, 0]] - X[pairs_arr[:, 1]]
-        s = _sigmoid(d @ w)
-        grad_pair = -(d * (1.0 - s)[:, None]).mean(axis=0)
+        grad = l2 * w
 
-        # BCE 项：pointwise 监督
+        if pairs_arr is not None:
+            d = X[pairs_arr[:, 0]] - X[pairs_arr[:, 1]]
+            s = _sigmoid(d @ w)
+            grad = grad + pairwise_weight * (-(d * (1.0 - s)[:, None]).mean(axis=0))
+
         if bce_weight > 0:
             s_bce = _sigmoid(X @ w)
-            grad_bce = ((s_bce - y)[:, None] * X).mean(axis=0)
-        else:
-            grad_bce = 0.0
+            grad = grad + bce_weight * ((s_bce - y)[:, None] * X).mean(axis=0)
 
-        grad = grad_pair + bce_weight * grad_bce + l2 * w
         w = w - lr * grad
 
         if verbose and ep in (0, 1, 10, 50, 100, epochs - 1):
-            loss = -np.mean(np.log(1.0 / (1.0 + np.exp(-d @ w)) + 1e-9))
+            if pairs_arr is not None:
+                loss = -np.mean(np.log(_sigmoid(d @ w) + 1e-9))
+            else:
+                s_bce = _sigmoid(X @ w)
+                loss = -np.mean(
+                    y * np.log(s_bce + 1e-9) + (1 - y) * np.log(1 - s_bce + 1e-9)
+                )
             log(f"  epoch {ep:3d} loss={loss:.4f}")
     return w
 

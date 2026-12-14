@@ -70,6 +70,11 @@ def main():
         action="store_true",
         help="消融 A1：只用常规相关性负样本，不做覆盖/冗余反事实",
     )
+    ap.add_argument(
+        "--disable-features",
+        default="",
+        help="消融 A2：要置零的特征列，逗号分隔（如 max_sim_cS,mean_sim_cS,novelty,modality_gap）",
+    )
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -137,6 +142,9 @@ def main():
         redundant_sim=s["redundant_sim"],
         candidate_k=int(cfg["retrieval"]["candidate_k"]),
         use_counterfactual=not args.no_counterfactual,
+        disabled_features=tuple(
+            f.strip() for f in args.disable_features.split(",") if f.strip()
+        ),
         seed=cfg["seed"],
     )
     out_dir = Path(args.out)
