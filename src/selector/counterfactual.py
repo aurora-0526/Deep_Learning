@@ -51,9 +51,15 @@ def build_samples_for_question(
     redundant_sim: float = 0.90,
     n_neg_per_type: int = 4,
     candidate_k: int = 20,
+    use_counterfactual: bool = True,
     rng: Optional[np.random.Generator] = None,
 ) -> List[Dict[str, Any]]:
-    """为一道可回答题构造反事实样本。"""
+    """为一道可回答题构造反事实样本。
+
+    use_counterfactual=False 时为消融 A1（Standard Supervised RAG）：
+    不构造"覆盖/冗余"类反事实负样本，也不做覆盖导致的标签翻转，
+    即模型只能学到相关性，不能学到互补性。
+    """
     rng = rng or np.random.default_rng(0)
     if not ctx.is_answerable or not ctx.gold:
         return []
@@ -90,7 +96,7 @@ def build_samples_for_question(
             positives: List[tuple] = []      # (c, label_type, y)
             negatives: List[tuple] = []
             for c in rest:
-                covered = max_sim_to_S(c) >= redundant_sim
+                covered = use_counterfactual and max_sim_to_S(c) >= redundant_sim
                 if c in gold:
                     # 关键：黄金证据页若其内容已被 S 覆盖，则不再是"必要的新信息"
                     # → 同一候选页在不同 S 下标签翻转（y=1 → y=0）
@@ -144,6 +150,7 @@ def build_dataset(
     redundant_sim: float = 0.90,
     n_neg_per_type: int = 4,
     candidate_k: int = 20,
+    use_counterfactual: bool = True,
     seed: int = 42,
 ) -> Dict[str, Any]:
     """批量构造，返回 {samples, stats}。"""
@@ -159,6 +166,7 @@ def build_dataset(
             redundant_sim=redundant_sim,
             n_neg_per_type=n_neg_per_type,
             candidate_k=candidate_k,
+            use_counterfactual=use_counterfactual,
             rng=rng,
         )
         if not s:
@@ -177,6 +185,7 @@ def build_dataset(
         "positive_rate": round(pos / len(all_samples), 4) if all_samples else 0.0,
         "by_type": type_counts,
         "feature_dim": FEATURE_DIM,
+        "use_counterfactual": bool(use_counterfactual),
     }
     return {"samples": all_samples, "stats": stats}
 

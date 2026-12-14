@@ -6,6 +6,9 @@
 两种模式：
   learned=True  用训练好的权重 w 打分为 score = w·f(q,S,c)
   learned=False MMR 贪心（无学习基线）：score = rel(c) - lam * max_sim(c, S)
+
+注意：learned 模式若未显式提供 weights，会使用 DEFAULT_WEIGHTS（合成数据演示用的
+占位值）。正式实验请始终传入训练得到的权重；scripts/07_run_qa.py 已强制要求 --weights。
 """
 from __future__ import annotations
 

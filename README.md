@@ -67,26 +67,47 @@ python scripts/00_check_env.py
 # 1. 下载数据集并按文档抽子集（抽 N 篇 PDF，保留其全部题目）
 python scripts/01_download_data.py --kind mmlongbench --out data/raw/mmlongbench --n-docs 30
 
-# 2. PDF → 页面 PNG（144 DPI）+ 页面文本
+# 2. PDF → 页面 PNG（144 DPI）+ 页面文本 + 模态标签
 python scripts/02_render_docs.py --pdf-dir data/raw/mmlongbench/documents --out data/pages
 
+# 2b. 可选：给已经渲染过、但缺少 modality 字段的旧数据补标签
+# python scripts/02b_label_modalities.py --pages data/pages --pdf-dir data/raw/mmlongbench/documents
+
 # 3. 构建文本检索索引
-python scripts/03_build_bm25.py --pages data/pages --out data/index/bm25
+python scripts/03_build_bm25.py --pages data/pages --out data/index/bm25.json
 
 # 4. （可选）构建 ColQwen 视觉检索索引
 python scripts/04_build_visual_index.py --pages data/pages --out data/index/colqwen
 
-# 5. 构造反事实证据样本
-python scripts/05_build_counterfactual.py --data data/pages --out data/cf
+# 5. 构造反事实证据样本（有视觉索引就加 --embeddings，没有会用文本向量代替）
+python scripts/05_build_counterfactual.py \
+  --subset-file data/raw/mmlongbench/subset/examples.jsonl \
+  --pages data/pages --bm25 data/index/bm25.json \
+  --embeddings data/index/colqwen --out data/cf
 
 # 6. 训练证据选取器
-python scripts/06_train_selector.py --data data/cf --out runs/selector
+python scripts/06_train_selector.py --samples data/cf/samples.jsonl --out runs/selector
 
 # 7. 跑问答实验（需要 QA API 或本地 LVLM）
-python scripts/07_run_qa.py --method text_rag --limit 20
+python scripts/07_run_qa.py \
+  --subset-file data/raw/mmlongbench/subset/examples.jsonl \
+  --pages data/pages --bm25 data/index/bm25.json \
+  --method text_rag --limit 20
 
 # 8. 汇总指标
 python scripts/08_aggregate.py --runs runs
+```
+
+**消融 A1（Standard Supervised RAG）**：同一套流程，只是构造样本时加 `--no-counterfactual`，只保留常规相关性负样本：
+
+```bash
+python scripts/05_build_counterfactual.py \
+  --subset-file data/raw/mmlongbench/subset/examples.jsonl \
+  --pages data/pages --bm25 data/index/bm25.json \
+  --no-counterfactual --out data/cf_a1
+python scripts/06_train_selector.py --samples data/cf_a1/samples.jsonl --out runs/selector_a1
+python scripts/07_run_qa.py --subset-file ... --pages data/pages --bm25 data/index/bm25.json \
+  --method selector_bm25 --weights runs/selector_a1/weights.json --limit 20
 ```
 
 ## 3.1 子集抽取（按文档，不是按题）
@@ -138,9 +159,10 @@ python scripts/01b_extract_archives.py \
 ## 6. 当前状态
 
 - [x] 数据下载、解析、渲染
+- [x] 页面模态检测（Text/Image/Table/Chart/Layout，启发式）
 - [x] BM25 文本检索
-- [x] 反事实样本构造
-- [x] 证据选取器（numpy 逻辑回归 + 可选 LightGBM）
+- [x] 反事实样本构造（含消融 A1：`--no-counterfactual`）
+- [x] 证据选取器（numpy 逻辑回归；缺少 `--weights` 时脚本会报错）
 - [x] 指标与答案匹配
 - [x] 测试（纯 CPU 可跑）
 - [ ] 在昇腾环境跑通 ColQwen 索引

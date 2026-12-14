@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.config import load_config  # noqa: E402
 from src.data.dataset import load_examples  # noqa: E402
+from src.data.modality import modality_id  # noqa: E402
 from src.eval.runner import bm25_page_scores  # noqa: E402
 from src.retrieval.bm25 import BM25Index  # noqa: E402
 from src.selector.counterfactual import (  # noqa: E402
@@ -64,6 +65,11 @@ def main():
     ap.add_argument("--out", default="data/cf")
     ap.add_argument("--config", default=None)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument(
+        "--no-counterfactual",
+        action="store_true",
+        help="消融 A1：只用常规相关性负样本，不做覆盖/冗余反事实",
+    )
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -80,9 +86,17 @@ def main():
     pages_dir = Path(args.pages)
 
     page_counts = {}
+    modality_by_doc = {}
     for jf in (pages_dir / "docs").glob("*.json"):
         m = json.loads(jf.read_text(encoding="utf-8"))
         page_counts[m["doc_id"]] = m["num_pages"]
+        mods = {
+            p["page"]: modality_id(p.get("modality"))
+            for p in m["pages"]
+            if p.get("modality")
+        }
+        if mods:
+            modality_by_doc[m["doc_id"]] = mods
 
     contexts = []
     vec_mode = {"visual": 0, "text": 0, "none": 0}
@@ -110,6 +124,7 @@ def main():
                 gold=[g for g in ex.evidence_pages if 1 <= g <= n_pages],
                 page_scores=sc,
                 page_vectors=vecs,
+                modalities=modality_by_doc.get(ex.doc_id),
             )
         )
 
@@ -121,6 +136,7 @@ def main():
         top_k_related=s["top_k_related"],
         redundant_sim=s["redundant_sim"],
         candidate_k=int(cfg["retrieval"]["candidate_k"]),
+        use_counterfactual=not args.no_counterfactual,
         seed=cfg["seed"],
     )
     out_dir = Path(args.out)

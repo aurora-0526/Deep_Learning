@@ -59,9 +59,13 @@ def main():
 
     selector = None
     if "selector" in args.method:
-        weights = load_weights(args.weights) if args.weights else None
+        if not args.weights:
+            raise SystemExit(
+                "selector_* 方法必须显式传 --weights runs/selector/weights.json；"
+                "不传会静默使用占位权重，实验结果无效。"
+            )
         selector = EvidenceSelector(
-            weights=weights,
+            weights=load_weights(args.weights),
             budget=cfg["selector"]["budget"],
             candidate_k=cfg["retrieval"]["candidate_k"],
         )

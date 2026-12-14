@@ -65,6 +65,22 @@ class TestCounterfactual(unittest.TestCase):
         for s in self.samples:
             self.assertEqual(len(s["features"]), 6)
 
+    def test_no_counterfactual_ablation(self):
+        """消融 A1：不做反事实 → 无冗余类负样本、无标签翻转。"""
+        out = build_dataset(
+            [self.ctx],
+            sizes=(0, 1),
+            n_s_per_size=30,
+            candidate_k=4,
+            redundant_sim=0.9,
+            use_counterfactual=False,
+            seed=42,
+        )
+        types = {s["neg_type"] for s in out["samples"]}
+        self.assertNotIn("Neg-Redundant", types)
+        self.assertEqual(label_flip_report(out["samples"])["flipped_pairs"], 0)
+        self.assertFalse(out["stats"]["use_counterfactual"])
+
 
 class TestTraining(unittest.TestCase):
     def test_learns_redundancy_penalty(self):

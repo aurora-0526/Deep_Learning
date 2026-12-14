@@ -43,6 +43,10 @@
 `sim_qc`、`max_sim_cS`、`mean_sim_cS`、`novelty`、`modality_gap`、`page_pos`。
 
 > 若没有视觉索引，冗余特征用页面文本的哈希 TF-IDF 向量（`src/retrieval/textvec.py`）近似；这是可复现的降级路径。
+>
+> `modality_gap` 的页面类型来自 `src/data/modality.py` 的启发式检测（Text/Image/Table/Chart/Layout），
+> 渲染时自动写入页面 JSON；旧数据可用 `scripts/02b_label_modalities.py` 补写。
+> 该检测是启发式，需人工抽查 20-30 页并在报告中说明其准确率。
 
 ### 3.4 训练
 
@@ -63,7 +67,7 @@ L_pairwise = -mean log σ( w·f(q,S,c⁺) − w·f(q,S,c⁻) )
 
 | 编号 | 配置 |
 |---|---|
-| A1 | 去掉反事实负样本（只用常规相关性负样本） |
+| A1 | 去掉反事实负样本（只用常规相关性负样本）—— 用 `05 --no-counterfactual` 生成 |
 | A2 | 去掉已选集合 S 建模（特征中不含 max/mean sim） |
 | A3 | 去掉成对排序损失（只留 BCE） |
 | A4 | 不迭代（一次性打分取 Top-k） |
