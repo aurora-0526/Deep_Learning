@@ -2,7 +2,7 @@
 
 > **命名说明**：主数据集是 **MMLongBench-Doc**（Ma et al., NeurIPS 2024）。
 > 它与另一个基准 *MMLongBench*（Wang et al., NeurIPS 2025，视觉语言长上下文）是不同数据集。
-> 仓库中 `--kind mmlongbench`、`data/raw/mmlongbench`、config 里的 `mmlongbench` 均指 **MMLongBench-Doc**；
+> 仓库中 `--kind mmlongbench-doc`（旧别名 `--kind mmlongbench`）、目录 `data/raw/mmlongbench-doc/` 均指 **MMLongBench-Doc**；
 > 报告与论文中统一使用全称 **MMLongBench-Doc**。
 
 本文档记录**已核对**的真实字段与处理约定。写代码或写报告时以此为准。
@@ -66,8 +66,8 @@ PDF 位于仓库 `documents/` 目录，由 `src/data/download.py` 一并拉取�
 
 ```bash
 # 主数据集：抽 30 篇文档
-python scripts/01_download_data.py --kind mmlongbench \
-  --out data/raw/mmlongbench --n-docs 30 --seed 42
+python scripts/01_download_data.py --kind mmlongbench-doc \
+  --out data/raw/mmlongbench-doc --n-docs 30 --seed 42
 
 # 辅助数据集：抽 20 篇文档（先只下 JSONL）
 python scripts/01_download_data.py --kind longdocurl \

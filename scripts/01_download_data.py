@@ -5,8 +5,8 @@
 
 用法示例：
     # MMLongBench-Doc：先只下题目，抽 30 篇文档，再只下载这 30 篇 PDF
-    python scripts/01_download_data.py --kind mmlongbench \
-        --out data/raw/mmlongbench --n-docs 30 --seed 42
+    python scripts/01_download_data.py --kind mmlongbench-doc \
+        --out data/raw/mmlongbench-doc --n-docs 30 --seed 42
 
     # LongDocURL：只下题目 JSONL，抽 20 篇文档
     python scripts/01_download_data.py --kind longdocurl \
@@ -38,8 +38,8 @@ def main():
     ap.add_argument(
         "--kind",
         choices=["mmlongbench", "mmlongbench-doc", "longdocurl"],
-        default="mmlongbench",
-        help="mmlongbench / mmlongbench-doc 均指 MMLongBench-Doc 数据集（勿与 MMLongBench 混淆）",
+        default="mmlongbench-doc",
+        help="mmlongbench-doc 指 MMLongBench-Doc 数据集（旧别名 mmlongbench 仍兼容；勿与 MMLongBench 混淆）",
     )
     ap.add_argument("--out", required=True)
     ap.add_argument("--n-docs", type=int, default=0, help="抽多少篇文档；0 表示全部")

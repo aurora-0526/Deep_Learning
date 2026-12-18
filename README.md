@@ -69,13 +69,13 @@ pip install lightgbm scikit-learn
 python scripts/00_check_env.py
 
 # 1. 下载数据集并按文档抽子集（抽 N 篇 PDF，保留其全部题目）
-python scripts/01_download_data.py --kind mmlongbench --out data/raw/mmlongbench --n-docs 30
+python scripts/01_download_data.py --kind mmlongbench-doc --out data/raw/mmlongbench-doc --n-docs 30
 
 # 2. PDF → 页面 PNG（144 DPI）+ 页面文本 + 模态标签
-python scripts/02_render_docs.py --pdf-dir data/raw/mmlongbench/documents --out data/pages
+python scripts/02_render_docs.py --pdf-dir data/raw/mmlongbench-doc/documents --out data/pages
 
 # 2b. 可选：给已经渲染过、但缺少 modality 字段的旧数据补标签
-# python scripts/02b_label_modalities.py --pages data/pages --pdf-dir data/raw/mmlongbench/documents
+# python scripts/02b_label_modalities.py --pages data/pages --pdf-dir data/raw/mmlongbench-doc/documents
 
 # 3. 构建文本检索索引
 python scripts/03_build_bm25.py --pages data/pages --out data/index/bm25.json
@@ -85,7 +85,7 @@ python scripts/04_build_visual_index.py --pages data/pages --out data/index/colq
 
 # 5. 构造反事实证据样本（有视觉索引就加 --embeddings，没有会用文本向量代替）
 python scripts/05_build_counterfactual.py \
-  --subset-file data/raw/mmlongbench/subset/examples.jsonl \
+  --subset-file data/raw/mmlongbench-doc/subset/examples.jsonl \
   --pages data/pages --bm25 data/index/bm25.json \
   --embeddings data/index/colqwen --out data/cf
 
@@ -94,7 +94,7 @@ python scripts/06_train_selector.py --samples data/cf/samples.jsonl --out runs/s
 
 # 7. 跑问答实验（需要 QA API 或本地 LVLM）
 python scripts/07_run_qa.py \
-  --subset-file data/raw/mmlongbench/subset/examples.jsonl \
+  --subset-file data/raw/mmlongbench-doc/subset/examples.jsonl \
   --pages data/pages --bm25 data/index/bm25.json \
   --method text_rag --limit 20
 
@@ -106,7 +106,7 @@ python scripts/08_aggregate.py --runs runs
 
 ```bash
 python scripts/05_build_counterfactual.py \
-  --subset-file data/raw/mmlongbench/subset/examples.jsonl \
+  --subset-file data/raw/mmlongbench-doc/subset/examples.jsonl \
   --pages data/pages --bm25 data/index/bm25.json \
   --no-counterfactual --out data/cf_a1
 python scripts/06_train_selector.py --samples data/cf_a1/samples.jsonl --out runs/selector_a1
@@ -118,7 +118,7 @@ python scripts/07_run_qa.py --subset-file ... --pages data/pages --bm25 data/ind
 
 ```bash
 python scripts/05_build_counterfactual.py \
-  --subset-file data/raw/mmlongbench/subset/examples.jsonl \
+  --subset-file data/raw/mmlongbench-doc/subset/examples.jsonl \
   --pages data/pages --bm25 data/index/bm25.json \
   --disable-features max_sim_cS,mean_sim_cS,novelty,modality_gap --out data/cf_a2
 python scripts/06_train_selector.py --samples data/cf_a2/samples.jsonl --out runs/selector_a2
@@ -156,14 +156,14 @@ python scripts/09_error_analysis.py --mode summarize --labels error_cases.csv --
 
 > **命名说明**：本仓库使用的数据集是 **MMLongBench-Doc**（NeurIPS 2024，135 篇文档 / 1082 题）。
 > 另有一个不同的基准叫 *MMLongBench*（Wang et al., NeurIPS 2025，面向视觉语言长上下文），**不是**本仓库的数据集。
-> 命令行里的 `--kind mmlongbench` 和目录 `data/raw/mmlongbench` 都是 **MMLongBench-Doc** 的简写，仅用于路径。
+> 命令行用 `--kind mmlongbench-doc`（旧别名 `--kind mmlongbench` 仍兼容）；数据目录为 `data/raw/mmlongbench-doc/`。
 > 写报告时统一写全称 **MMLongBench-Doc**。
 
 PDF 体积大、渲染与视觉编码慢，所以**以文档为单位抽子集**：抽中 N 篇 PDF，保留这些文档的**全部**题目。
 
 ```bash
 # 主数据集：抽 30 篇文档（约 200-260 题）
-python scripts/01_download_data.py --kind mmlongbench --out data/raw/mmlongbench --n-docs 30 --seed 42
+python scripts/01_download_data.py --kind mmlongbench-doc --out data/raw/mmlongbench-doc --n-docs 30 --seed 42
 
 # 辅助数据集：抽 20 篇文档（只下 JSONL，PDF 另见 01b）
 python scripts/01_download_data.py --kind longdocurl --out data/raw/longdocurl --n-docs 20 --seed 42

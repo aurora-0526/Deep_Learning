@@ -4,7 +4,7 @@
 需要 PDF 仍在本地（meta["pdf"]）或通过 --pdf-dir 指定。
 
 用法：
-    python scripts/02b_label_modalities.py --pages data/pages --pdf-dir data/raw/mmlongbench/documents
+    python scripts/02b_label_modalities.py --pages data/pages --pdf-dir data/raw/mmlongbench-doc/documents
 """
 import argparse
 import json

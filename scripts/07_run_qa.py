@@ -1,7 +1,7 @@
 """运行问答实验。
 
 示例：
-    python scripts/07_run_qa.py --subset-file data/raw/mmlongbench/subset/examples.jsonl \
+    python scripts/07_run_qa.py --subset-file data/raw/mmlongbench-doc/subset/examples.jsonl \
         --pages data/pages --bm25 data/index/bm25.json --method text_rag --limit 20
 """
 import argparse

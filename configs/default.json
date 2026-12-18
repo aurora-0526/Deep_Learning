@@ -2,7 +2,7 @@
   "seed": 42,
   "data": {
     "dataset": "yubo2333/MMLongBench-Doc",
-    "raw_dir": "data/raw/mmlongbench",
+    "raw_dir": "data/raw/mmlongbench-doc",
     "pages_dir": "data/pages",
     "render_dpi": 144,
     "image_format": "png"

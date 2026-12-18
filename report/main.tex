@@ -111,10 +111,10 @@ Ours & & & & & \\
 
 \section{复现命令}
 \begin{verbatim}
-python scripts/01_download_data.py --kind mmlongbench --n-docs 30
-python scripts/02_render_docs.py --pdf-dir data/raw/mmlongbench/documents --out data/pages
+python scripts/01_download_data.py --kind mmlongbench-doc --n-docs 30
+python scripts/02_render_docs.py --pdf-dir data/raw/mmlongbench-doc/documents --out data/pages
 python scripts/03_build_bm25.py
-python scripts/05_build_counterfactual.py --data data/raw/mmlongbench/subset/examples.jsonl
+python scripts/05_build_counterfactual.py --data data/raw/mmlongbench-doc/subset/examples.jsonl
 python scripts/06_train_selector.py
 python scripts/07_run_qa.py --subset-file ... --method text_rag
 python scripts/08_aggregate.py
