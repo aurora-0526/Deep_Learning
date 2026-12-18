@@ -58,6 +58,10 @@ pip install lightgbm scikit-learn
 > **重要**：不要在 MindSpore 镜像里跑本仓库的视觉检索/QA 部分（PyTorch 生态）。
 > 数据与指标模块只依赖 numpy/pandas，任何镜像都能跑。
 
+**Windows 上的两条提示**
+- 若 `pip install -r requirements.txt` 报 `UnicodeDecodeError`/`gbk`，说明读到旧版含中文注释的文件；仓库现在的 requirements 已是纯 ASCII。仍报错时可先 `set PYTHONUTF8=1`。
+- 只跑数据准备（01–03、05–07）不需要 PyTorch：先 `pip install -r requirements-core.txt`，视觉检索的依赖放到昇腾/GPU 主机上装。
+
 ## 3. 快速开始（按顺序）
 
 ```bash
