@@ -20,7 +20,7 @@ from .counterfactual import PageContext
 from .features import compute_features
 
 # 训练好的默认权重（来自 selector_ref 合成数据演示，仅作占位默认值）
-DEFAULT_WEIGHTS = np.array([6.291, -1.252, -0.687, 1.252, 0.077, -0.098], dtype=np.float32)
+DEFAULT_WEIGHTS = np.array([6.291, -1.252, -0.687, 0.077, -0.098], dtype=np.float32)
 
 
 class EvidenceSelector:

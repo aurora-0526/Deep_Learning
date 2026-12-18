@@ -63,20 +63,20 @@ class TestCounterfactual(unittest.TestCase):
 
     def test_features_shape(self):
         for s in self.samples:
-            self.assertEqual(len(s["features"]), 6)
+            self.assertEqual(len(s["features"]), 5)
 
     def test_disabled_features_zeroed(self):
-        """消融 A2：去 S 建模 → max/mean sim、novelty、modality_gap 四列置零。"""
+        """消融 A2：去 S 建模 → max/mean sim、modality_gap 三列置零。"""
         out = build_dataset(
             [self.ctx],
             sizes=(0, 1),
             n_s_per_size=5,
             candidate_k=4,
-            disabled_features=("max_sim_cS", "mean_sim_cS", "novelty", "modality_gap"),
+            disabled_features=("max_sim_cS", "mean_sim_cS", "modality_gap"),
             seed=0,
         )
         for s in out["samples"]:
-            for i in (1, 2, 3, 4):
+            for i in (1, 2, 3):
                 self.assertEqual(s["features"][i], 0.0)
             self.assertIn("disabled_features", out["stats"])
 
@@ -132,12 +132,12 @@ class TestTraining(unittest.TestCase):
         )
         X, y, groups = split_xy(out["samples"])
         w = train(X, y, groups, epochs=50, pairwise_weight=0.0, bce_weight=1.0, verbose=False)
-        self.assertEqual(w.shape[0], 6)
+        self.assertEqual(w.shape[0], 5)
         self.assertTrue(np.isfinite(w).all())
 
     def test_selector_non_iterative(self):
         """消融 A4：不迭代 → 一次性打分取 top-k。"""
-        weights = np.array([1.0, 0, 0, 0, 0, 0], dtype=np.float32)
+        weights = np.array([1.0, 0, 0, 0, 0], dtype=np.float32)
         sel = EvidenceSelector(
             weights=weights, budget=2, candidate_k=4, mode="learned", iterative=False
         )

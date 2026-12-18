@@ -73,7 +73,7 @@ def main():
     ap.add_argument(
         "--disable-features",
         default="",
-        help="消融 A2：要置零的特征列，逗号分隔（如 max_sim_cS,mean_sim_cS,novelty,modality_gap）",
+        help="消融 A2：要置零的特征列，逗号分隔（如 max_sim_cS,mean_sim_cS,modality_gap）",
     )
     args = ap.parse_args()
 

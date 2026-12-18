@@ -38,9 +38,12 @@
 
 **标签翻转**是本方法的关键：同一黄金页在 `S=∅` 时为正样本，当 S 已包含其近似重复页时变为负样本——模型必须学"互补性"，不能只学"相关性"。
 
-### 3.3 特征（6 维，`src/selector/features.py`）
+### 3.3 特征（5 维，`src/selector/features.py`）
 
-`sim_qc`、`max_sim_cS`、`mean_sim_cS`、`novelty`、`modality_gap`、`page_pos`。
+`sim_qc`、`max_sim_cS`、`mean_sim_cS`、`modality_gap`、`page_pos`。
+
+> 不单独使用 `novelty = 1 - max_sim_cS`：它与 `max_sim_cS` 完全共线，
+> 线性模型的权重会互相抵消且无法解释，故只保留冗余代理 `max_sim_cS`。
 
 > 若没有视觉索引，冗余特征用页面文本的哈希 TF-IDF 向量（`src/retrieval/textvec.py`）近似；这是可复现的降级路径。
 >
@@ -68,7 +71,7 @@ L_pairwise = -mean log σ( w·f(q,S,c⁺) − w·f(q,S,c⁻) )
 | 编号 | 配置 | 实现 |
 |---|---|---|
 | A1 | 去掉反事实负样本（只用常规相关性负样本） | `05 --no-counterfactual` |
-| A2 | 去掉已选集合 S 建模（特征中不含 max/mean sim） | `05 --disable-features max_sim_cS,mean_sim_cS,novelty,modality_gap` |
+| A2 | 去掉已选集合 S 建模（特征中不含 max/mean sim） | `05 --disable-features max_sim_cS,mean_sim_cS,modality_gap` |
 | A3 | 去掉成对排序损失（只留 BCE） | `06 --no-pairwise` |
 | A4 | 不迭代（一次性打分取 Top-k） | `07 --no-iterate` |
 

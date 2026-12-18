@@ -26,7 +26,7 @@ Deep Learning 课程大作业代码仓库。
 │  │  ├─ prompts.py              QA 提示词（含拒答指令）
 │  │  └─ client.py               OpenAI 兼容多模态问答客户端
 │  ├─ selector/
-│  │  ├─ features.py             6 维证据补充价值特征
+│  │  ├─ features.py             5 维证据补充价值特征
 │  │  ├─ counterfactual.py       反事实样本构造（核心创新）
 │  │  ├─ train.py                成对排序损失训练
 │  │  └─ infer.py                迭代证据选取
@@ -132,7 +132,7 @@ python scripts/07_run_qa.py --subset-file ... --pages data/pages --bm25 data/ind
 python scripts/05_build_counterfactual.py \
   --subset-file data/raw/mmlongbench-doc/subset/examples.jsonl \
   --pages data/pages --bm25 data/index/bm25.json \
-  --disable-features max_sim_cS,mean_sim_cS,novelty,modality_gap --out data/cf_a2
+  --disable-features max_sim_cS,mean_sim_cS,modality_gap --out data/cf_a2
 python scripts/06_train_selector.py --samples data/cf_a2/samples.jsonl --out runs/selector_a2
 ```
 
@@ -166,7 +166,7 @@ python scripts/09_error_analysis.py --mode summarize --labels error_cases.csv --
 
 **`04` 的视觉索引用在哪**（重要）：
 1. `07 --method visual_rag`：用 ColQwen 检索页面；
-2. `05 --embeddings data/index/colqwen`：计算选择器的冗余特征（`max_sim_cS` / `novelty`）；
+2. `05 --embeddings data/index/colqwen`：计算选择器的冗余特征（`max_sim_cS` / `mean_sim_cS`）；
 3. `07` 的 `selector_bm25` / `mmr` 推理也读取同一份页面向量算冗余特征。
 
 **训练（05）和推理（07）必须传同一个 `--embeddings` 目录**（都不传则两边都退回文本向量）；否则特征来源不一致，结果无效。

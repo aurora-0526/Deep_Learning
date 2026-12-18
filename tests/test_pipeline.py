@@ -144,10 +144,10 @@ class TestPipeline(unittest.TestCase):
         out = build_dataset([ctx], sizes=(0, 1), n_s_per_size=5, seed=0)
         self.assertGreater(len(out["samples"]), 0)
         X, y, groups = split_xy(out["samples"])
-        self.assertEqual(X.shape[1], 6)
+        self.assertEqual(X.shape[1], 5)
         # 不要求收敛，只要训练不报错且能产出权重
         w = train(X, y, groups, epochs=5, verbose=False)
-        self.assertEqual(w.shape[0], 6)
+        self.assertEqual(w.shape[0], 5)
         sel = EvidenceSelector(weights=w, budget=2, candidate_k=4)
         pages = sel.select(ctx)
         self.assertEqual(len(pages), 2)

@@ -1,17 +1,18 @@
-"""证据补充价值特征（6 维）。
+"""证据补充价值特征（5 维）。
 
 对每个候选页 c，在给定问题 q 与已选集合 S 下计算：
   sim_qc        问题-候选检索相关度（BM25 或 ColQwen 分数，归一化）
   max_sim_cS    c 与 S 中各页的最大相似度（冗余代理）
   mean_sim_cS   c 与 S 中各页的平均相似度
-  novelty       1 - max_sim_cS（新颖性）
   modality_gap  c 的元素类型是否不在 S 已覆盖类型中（模态互补）
   page_pos      c 在文档中的相对位置（0..1）
 
 注意：
+  - 不再单独放入 `novelty = 1 - max_sim_cS`：它与 max_sim_cS 完全共线，
+    线性模型无法识别两项权重（实测会出现符号互相抵消），保留冗余代理即可。
   - `modality` 是文档页面的元素类型（Text/Image/Chart/Table/Map/Layout）。
     真实数据需由解析器启发式给出；缺省时全部为同一种类型，modality_gap ≈ 0。
-  - 若 S 为空，max_sim_cS = 0，novelty = 1。
+  - 若 S 为空，max_sim_cS = 0。
 """
 from __future__ import annotations
 
@@ -23,7 +24,6 @@ FEATURE_NAMES = [
     "sim_qc",
     "max_sim_cS",
     "mean_sim_cS",
-    "novelty",
     "modality_gap",
     "page_pos",
 ]
@@ -86,5 +86,5 @@ def compute_features(
         pos = pages.index(page) / n
 
     return np.array(
-        [sim_qc, max_s, mean_s, 1.0 - max_s, gap, pos], dtype=np.float32
+        [sim_qc, max_s, mean_s, gap, pos], dtype=np.float32
     )
