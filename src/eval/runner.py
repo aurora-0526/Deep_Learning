@@ -20,7 +20,7 @@ from ..data.dataset import Example
 from ..data.modality import modality_id
 from ..selector.counterfactual import PageContext
 from ..selector.infer import EvidenceSelector
-from ..utils import Timer, log, write_json, write_jsonl
+from ..utils import Timer, log, resolve_page_image, write_json, write_jsonl
 from .answer_match import is_correct, is_abstention
 from .metrics import compute_metrics
 
@@ -54,7 +54,11 @@ class DocStore:
     def page_images(self, doc_id: str, pages: List[int]) -> List[str]:
         meta = self.get(doc_id)
         want = set(pages)
-        return [p["image"] for p in meta["pages"] if p["page"] in want]
+        return [
+            str(resolve_page_image(self.pages_dir, p["image"]))
+            for p in meta["pages"]
+            if p["page"] in want
+        ]
 
 
 def bm25_page_scores(bm25_index, doc_id: str, question: str) -> Dict[int, float]:

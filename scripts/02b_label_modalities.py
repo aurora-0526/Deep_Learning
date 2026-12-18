@@ -40,7 +40,7 @@ def main():
         if not args.overwrite and all(p.get("modality") for p in pages):
             continue
 
-        pdf = Path(meta.get("pdf", ""))
+        pdf = Path(str(meta.get("pdf", "")).replace("\\", "/"))
         if not pdf.exists():
             if args.pdf_dir:
                 cand = Path(args.pdf_dir) / f"{meta['doc_id']}.pdf"

@@ -16,6 +16,7 @@ from src.retrieval.bm25 import BM25Index  # noqa: E402
 from src.selector.counterfactual import PageContext, build_dataset  # noqa: E402
 from src.selector.infer import EvidenceSelector  # noqa: E402
 from src.selector.train import split_xy, train  # noqa: E402
+from src.utils import resolve_page_image  # noqa: E402
 
 
 def make_pages_dir(tmp: Path):
@@ -96,6 +97,16 @@ class TestPipeline(unittest.TestCase):
         self.assertIn(1, ctx.page_vectors)
         self.assertIsNotNone(ctx.modalities)
         self.assertEqual(len(ctx.modalities), 4)
+
+    def test_resolve_page_image_windows_path(self):
+        img_dir = self.tmp / "images"
+        img_dir.mkdir()
+        target = img_dir / "doc1_p1.png"
+        target.write_bytes(b"fake")
+        # 模拟 Windows 渲染时写进 docs JSON 的反斜杠路径
+        got = resolve_page_image(self.tmp, r"data\pages\images\doc1_p1.png")
+        self.assertEqual(Path(got).name, "doc1_p1.png")
+        self.assertTrue(Path(got).exists())
 
     def test_page_vectors_from_npz(self):
         emb = self.tmp / "emb"

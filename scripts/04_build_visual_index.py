@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.config import load_config  # noqa: E402
 from src.retrieval.visual import VisualRetriever, save_embeddings  # noqa: E402
-from src.utils import log  # noqa: E402
+from src.utils import log, resolve_page_image  # noqa: E402
 
 
 def main():
@@ -44,7 +44,7 @@ def main():
         if target.exists():
             log(f"  [{i}/{len(docs)}] 跳过已存在: {doc_id}")
             continue
-        images = [p["image"] for p in meta["pages"]]
+        images = [resolve_page_image(args.pages, p["image"]) for p in meta["pages"]]
         embs = retriever.encode_images(images, batch_size=args.batch_size)
         save_embeddings(target, doc_id, {p["page"]: e for p, e in zip(meta["pages"], embs)})
         spent += len(images)

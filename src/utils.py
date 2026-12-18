@@ -96,3 +96,19 @@ class Timer:
     def __exit__(self, *exc):
         self.elapsed = time.time() - self._t0
         return False
+
+
+def resolve_page_image(pages_dir: str | Path, image: str | Path) -> Path:
+    """解析页面图片路径，兼容在 Windows 渲染、在 Linux 训练的环境。
+
+    优先：把反斜杠替换为 '/' 后按原路径找；
+    兜底：按文件名到 {pages_dir}/images 下找（处理绝对 Windows 路径）。
+    返回原始路径（已转换为 '/'）如果都不存在，便于报错时看到原值。
+    """
+    p = Path(str(image).replace("\\", "/"))
+    if p.exists():
+        return p
+    cand = Path(pages_dir) / "images" / p.name
+    if cand.exists():
+        return cand
+    return p
