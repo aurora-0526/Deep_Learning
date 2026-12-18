@@ -152,6 +152,13 @@ python scripts/09_error_analysis.py --mode summarize --labels error_cases.csv --
 
 `records.jsonl` 现在额外记录 `doc_pages`、`evidence_sources`、`n_gold_pages`，可直接用于分层统计。
 
+**`04` 的视觉索引用在哪**（重要）：
+1. `07 --method visual_rag`：用 ColQwen 检索页面；
+2. `05 --embeddings data/index/colqwen`：计算选择器的冗余特征（`max_sim_cS` / `novelty`）；
+3. `07` 的 `selector_bm25` / `mmr` 推理也读取同一份页面向量算冗余特征。
+
+**训练（05）和推理（07）必须传同一个 `--embeddings` 目录**（都不传则两边都退回文本向量）；否则特征来源不一致，结果无效。
+
 ## 3.1 子集抽取（按文档，不是按题）
 
 > **命名说明**：本仓库使用的数据集是 **MMLongBench-Doc**（NeurIPS 2024，135 篇文档 / 1082 题）。

@@ -60,12 +60,12 @@ def main():
         log(f"警告: 未找到 BM25 索引 {args.bm25}")
 
     visual = None
-    emb_dir = None
+    # 向量目录对所有方法可用：selector/mmr 用它计算冗余特征，visual 方法用它检索
+    emb_dir = args.embeddings
     if "visual" in args.method:
         from src.retrieval.visual import VisualRetriever
 
         visual = VisualRetriever(cfg["retrieval"]["visual_model"])
-        emb_dir = args.embeddings
 
     selector = None
     if "selector" in args.method:

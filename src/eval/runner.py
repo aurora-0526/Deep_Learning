@@ -14,12 +14,21 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import numpy as np
+
 from ..data.dataset import Example
+from ..data.modality import modality_id
 from ..selector.counterfactual import PageContext
 from ..selector.infer import EvidenceSelector
 from ..utils import Timer, log, write_json, write_jsonl
 from .answer_match import is_correct, is_abstention
 from .metrics import compute_metrics
+
+
+def _mean_pool(emb: np.ndarray) -> np.ndarray:
+    v = np.asarray(emb, dtype=np.float32).mean(axis=0)
+    n = float(np.linalg.norm(v))
+    return v / n if n else v
 
 
 class DocStore:
@@ -87,6 +96,8 @@ class ExperimentRunner:
         self.cfg = config or {}
         self.selector = selector
         self._emb_cache: Dict[str, Dict[int, Any]] = {}
+        self._vec_cache: Dict[str, Dict[int, np.ndarray]] = {}
+        self._mod_cache: Dict[str, Optional[Dict[int, int]]] = {}
 
     # ---------------- 检索 ----------------
     def _visual_scores(self, doc_id: str, question: str) -> Dict[int, float]:
@@ -107,6 +118,50 @@ class ExperimentRunner:
         if self.bm25 is None:
             raise RuntimeError("text 相关方法需要 bm25_index")
         return bm25_page_scores(self.bm25, example.doc_id, example.question)
+
+    # ---------------- 选择器特征所需的页面向量 / 模态 ----------------
+    def _page_vectors(self, doc_id: str) -> Dict[int, np.ndarray]:
+        """选取器的 S-相关特征（Novelty/Modality）需要页面向量。
+
+        与 05_build_counterfactual.py 保持一致：
+          - 有 embeddings_dir 且存在该文档的 npz → 用 ColQwen 向量的 mean-pool
+          - 否则 → 用页面文本的哈希 TF-IDF 向量（textvec）
+        训练（05）和推理（07）必须使用同一种来源。
+        """
+        if doc_id in self._vec_cache:
+            return self._vec_cache[doc_id]
+
+        vecs = None
+        if self.embeddings_dir is not None:
+            path = self.embeddings_dir / f"{doc_id}.npz"
+            if path.exists():
+                from ..retrieval.visual import load_embeddings
+
+                embs = load_embeddings(path)
+                vecs = {page: _mean_pool(emb) for page, emb in embs.items()}
+
+        if vecs is None:
+            from ..retrieval.textvec import build_text_vectors
+
+            meta = self.store.get(doc_id)
+            vecs = build_text_vectors(
+                {p["page"]: p.get("text", "") for p in meta["pages"]}
+            )
+
+        self._vec_cache[doc_id] = vecs
+        return vecs
+
+    def _page_modalities(self, doc_id: str) -> Optional[Dict[int, int]]:
+        if doc_id in self._mod_cache:
+            return self._mod_cache[doc_id]
+        meta = self.store.get(doc_id)
+        mods = {
+            p["page"]: modality_id(p.get("modality"))
+            for p in meta["pages"]
+            if p.get("modality")
+        }
+        self._mod_cache[doc_id] = mods or None
+        return self._mod_cache[doc_id]
 
     # ---------------- 选取 ----------------
     def select(self, method: str, example: Example) -> Dict[str, Any]:
@@ -141,6 +196,8 @@ class ExperimentRunner:
                 n_pages=n_pages,
                 gold=example.evidence_pages,
                 page_scores=sc,
+                page_vectors=self._page_vectors(example.doc_id),
+                modalities=self._page_modalities(example.doc_id),
             )
             if method == "mmr":
                 sel = EvidenceSelector(mode="mmr", **self._selector_kwargs())

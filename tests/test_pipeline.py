@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
@@ -18,10 +20,14 @@ from src.selector.train import split_xy, train  # noqa: E402
 
 def make_pages_dir(tmp: Path):
     pages = [
-        {"page": 1, "image": str(tmp / "doc1_p1.png"), "text": "evidence one about cats"},
-        {"page": 2, "image": str(tmp / "doc1_p2.png"), "text": "evidence two about dogs"},
-        {"page": 3, "image": str(tmp / "doc1_p3.png"), "text": "unrelated text about weather"},
-        {"page": 4, "image": str(tmp / "doc1_p4.png"), "text": "evidence one about cats again"},
+        {"page": 1, "image": str(tmp / "doc1_p1.png"), "text": "evidence one about cats",
+         "modality": "Text"},
+        {"page": 2, "image": str(tmp / "doc1_p2.png"), "text": "evidence two about dogs",
+         "modality": "Chart"},
+        {"page": 3, "image": str(tmp / "doc1_p3.png"), "text": "unrelated text about weather",
+         "modality": "Text"},
+        {"page": 4, "image": str(tmp / "doc1_p4.png"), "text": "evidence one about cats again",
+         "modality": "Image"},
     ]
     meta = {"doc_id": "doc1", "num_pages": 4, "dpi": 144, "pages": pages}
     docs = tmp / "docs"
@@ -67,6 +73,50 @@ class TestPipeline(unittest.TestCase):
         recs = runner.run(self.examples, "selector_bm25")
         self.assertEqual(len(recs), 2)
         self.assertEqual(len(recs[0]["selected_pages"]), 2)
+
+    def test_selector_inference_gets_vectors_and_modalities(self):
+        """07 的 selector/mmr 推理必须带着页面向量和模态，否则特征与训练不一致。"""
+        captured = {}
+
+        class CaptureSelector:
+            def select(self, ctx):
+                captured["ctx"] = ctx
+                return [1, 2]
+
+        runner = ExperimentRunner(
+            pages_dir=self.tmp,
+            qa_client=DummyQAClient(),
+            bm25_index=self.idx,
+            config={"retrieval": {"top_k": 2}, "selector": {"budget": 2, "candidate_k": 4}},
+            selector=CaptureSelector(),
+        )
+        runner.select("selector_bm25", self.examples[0])
+        ctx = captured["ctx"]
+        self.assertIsNotNone(ctx.page_vectors)
+        self.assertIn(1, ctx.page_vectors)
+        self.assertIsNotNone(ctx.modalities)
+        self.assertEqual(len(ctx.modalities), 4)
+
+    def test_page_vectors_from_npz(self):
+        emb = self.tmp / "emb"
+        emb.mkdir()
+        np.savez_compressed(
+            emb / "doc1.npz",
+            pages=np.array([1, 2]),
+            p1=np.ones((2, 3), dtype=np.float16),
+            p2=np.ones((2, 3), dtype=np.float16) * 2,
+        )
+        runner = ExperimentRunner(
+            pages_dir=self.tmp,
+            qa_client=DummyQAClient(),
+            bm25_index=self.idx,
+            embeddings_dir=emb,
+            config={"retrieval": {"top_k": 2}, "selector": {"budget": 2, "candidate_k": 4}},
+        )
+        vecs = runner._page_vectors("doc1")
+        self.assertEqual(set(vecs), {1, 2})
+        self.assertEqual(vecs[1].shape, (3,))
+        self.assertAlmostEqual(float(np.linalg.norm(vecs[1])), 1.0, places=5)
 
     def test_counterfactual_from_bm25(self):
         sc = bm25_page_scores(self.idx, "doc1", "cats")

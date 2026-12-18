@@ -46,8 +46,8 @@ class HashingTfidf:
         for tok in tokenize(text):
             vec[_hash_token(tok, self.dim)] += 1.0
         # tf-idf
-        idf = np.log((1.0 + self.n_docs) / (1.0 + (self.df or 0))) + 1.0
-        vec *= idf
+        idf = np.log((1.0 + self.n_docs) / (1.0 + self.df)) + 1.0
+        vec *= idf.astype(np.float32)
         n = float(np.linalg.norm(vec))
         return vec / n if n else vec
 
