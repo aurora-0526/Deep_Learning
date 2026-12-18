@@ -65,9 +65,9 @@ PDF 位于仓库 `documents/` 目录，由 `src/data/download.py` 一并拉取�
 因此**以文档为单位**抽子集：抽中 N 篇 PDF，保留这些文档的**全部**题目。
 
 ```bash
-# 主数据集：抽 30 篇文档
+# 主数据集：抽 50 篇文档
 python scripts/01_download_data.py --kind mmlongbench-doc \
-  --out data/raw/mmlongbench-doc --n-docs 30 --seed 42
+  --out data/raw/mmlongbench-doc --n-docs 50 --seed 42
 
 # 辅助数据集：抽 20 篇文档（先只下 JSONL）
 python scripts/01_download_data.py --kind longdocurl \
@@ -81,13 +81,13 @@ python scripts/01_download_data.py --kind longdocurl \
 - MMLongBench-Doc 第二步用 `download_documents` **只下载被抽中的 PDF**；LongDocURL 用 `scripts/01b_extract_archives.py` 从 tar.gz 里只解出抽中的文档。
 
 **报告里必须写明**：抽中的文档数、doc_id 列表（或附录）、题目总数、每文档题数分布、doc_type 分布、可回答性分布、seed。
-代表性风险：抽 30 篇文档时题目数不少，但文档类型若偏斜，结论的外部效度受限——所以分层是必须的。
+代表性风险：抽 50 篇文档时题目数不少，但文档类型若偏斜，结论的外部效度受限——所以分层是必须的。
 
 ## 4. 建议的子集规模（两周预算内）
 
 | 数据集 | 文档数 | 预计题量 | 预计页数 |
 |---|---|---|---|
-| MMLongBench-Doc | 30 | 约 200–260 | 约 1400 页 |
+| MMLongBench-Doc | 50 | 约 414 | 约 2400 页 |
 | LongDocURL | 20 | 约 100–160 | 按文档总页数，高于 1000 页 |
 
 > 注意：Full Context 与检索方法的对比必须在**同一批题**上做配对统计（逐题比较 + 符号检验/配对 bootstrap），不要拿不同子集的均值直接比。

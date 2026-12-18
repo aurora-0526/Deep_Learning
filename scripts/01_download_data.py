@@ -4,9 +4,9 @@
 题目数由抽中的文档自然决定，不再单独抽题。
 
 用法示例：
-    # MMLongBench-Doc：先只下题目，抽 30 篇文档，再只下载这 30 篇 PDF
+    # MMLongBench-Doc：先只下题目，抽 50 篇文档，再只下载这 50 篇 PDF
     python scripts/01_download_data.py --kind mmlongbench-doc \
-        --out data/raw/mmlongbench-doc --n-docs 30 --seed 42
+        --out data/raw/mmlongbench-doc --n-docs 50 --seed 42
 
     # LongDocURL：只下题目 JSONL，抽 20 篇文档
     python scripts/01_download_data.py --kind longdocurl \
@@ -103,8 +103,8 @@ def main():
         log(f"PDF 下载结果: {info}")
     elif args.kind == "longdocurl":
         log(
-            "LongDocURL 的 PDF/PNG 在打包 tar.gz 中（pdf_files.tar.gz ≈2.6GB、"
-            "png_files_p1/p2 ≈5GB）。按需运行 scripts/01b_extract_archives.py 只解出抽中的文档。"
+            "注意：01 只下 JSONL，不下载 PDF。请先单独下载 pdf_files.tar.gz（≈2.6GB）到 "
+            f"{out}，再运行 scripts/01b_extract_archives.py 只解出抽中的文档（--match pdf）。"
         )
 
 

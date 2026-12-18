@@ -69,7 +69,7 @@ pip install lightgbm scikit-learn
 python scripts/00_check_env.py
 
 # 1. 下载数据集并按文档抽子集（抽 N 篇 PDF，保留其全部题目）
-python scripts/01_download_data.py --kind mmlongbench-doc --out data/raw/mmlongbench-doc --n-docs 30
+python scripts/01_download_data.py --kind mmlongbench-doc --out data/raw/mmlongbench-doc --n-docs 50
 
 # 2. PDF → 页面 PNG（144 DPI）+ 页面文本 + 模态标签
 python scripts/02_render_docs.py --pdf-dir data/raw/mmlongbench-doc/documents --out data/pages
@@ -162,17 +162,24 @@ python scripts/09_error_analysis.py --mode summarize --labels error_cases.csv --
 PDF 体积大、渲染与视觉编码慢，所以**以文档为单位抽子集**：抽中 N 篇 PDF，保留这些文档的**全部**题目。
 
 ```bash
-# 主数据集：抽 30 篇文档（约 200-260 题）
-python scripts/01_download_data.py --kind mmlongbench-doc --out data/raw/mmlongbench-doc --n-docs 30 --seed 42
+# 主数据集：抽 50 篇文档（约 414 题）
+python scripts/01_download_data.py --kind mmlongbench-doc --out data/raw/mmlongbench-doc --n-docs 50 --seed 42
 
-# 辅助数据集：抽 20 篇文档（只下 JSONL，PDF 另见 01b）
+# 辅助数据集：抽 20 篇文档（01 只下 JSONL，不下载 PDF，见下）
 python scripts/01_download_data.py --kind longdocurl --out data/raw/longdocurl --n-docs 20 --seed 42
 ```
 
 产出：`{out}/subset/examples.jsonl` 与 `{out}/subset/report.json`（含 doc_ids、每文档题数分布）。
 MMLongBench-Doc 第二步会**只下载被抽中的 PDF**，不会拉全量 `documents/`。
 
-LongDocURL 的文档在 tar.gz 打包里，用 `scripts/01b_extract_archives.py` 只解出抽中的文档：
+**LongDocURL 注意：`01` 只下载题目 JSONL，不下载 PDF。** 它的 PDF 在仓库的
+`pdf_files.tar.gz`（约 2.6 GB）里，需要单独下载一次：
+
+```powershell
+python -c "from huggingface_hub import hf_hub_download; print(hf_hub_download('dengchao/LongDocURL','pdf_files.tar.gz',repo_type='dataset',local_dir='data/raw/longdocurl'))"
+```
+
+然后用 `01b` 只解出抽中的文档。`02` 渲染的是 PDF，所以用 `--match pdf`（不要用 PNG 包）：
 
 ```bash
 python scripts/01b_extract_archives.py \
@@ -181,8 +188,8 @@ python scripts/01b_extract_archives.py \
   --out data/raw/longdocurl/pdfs --match pdf
 ```
 
-规模参考（两周预算）：MMLongBench-Doc 抽 30 篇（约 1400 页）；LongDocURL 抽 20 篇。
-渲染 + ColQwen 编码 ~0.3-0.8 s/页，30 篇约 15-40 分钟，可在一次 2 小时会话内完成。
+规模参考：MMLongBench-Doc 抽 50 篇（414 题，约 2400 页）；LongDocURL 抽 20 篇。
+渲染 + ColQwen 编码 ~0.3-0.8 s/页，50 篇约 25-60 分钟，可在一次 2 小时会话内完成。
 
 ## 4. 数据协议（务必先读）
 
