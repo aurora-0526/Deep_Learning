@@ -1,6 +1,6 @@
 # 数据与产物（体积大，不入库）
-data/
-runs/
+/data/
+/runs/
 *.npy
 *.npz
 *.pt
