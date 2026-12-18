@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.data.dataset import (  # noqa: E402
     load_examples,
+    normalize_doc_id,
     parse_list_field,
     row_to_example,
     stats,
@@ -41,6 +42,18 @@ class TestParse(unittest.TestCase):
         )
         self.assertTrue(ex2.is_answerable)
         self.assertFalse(ex2.has_evidence_pages)
+
+    def test_doc_id_normalization(self):
+        self.assertEqual(normalize_doc_id("PH_2016.pdf"), "PH_2016")
+        self.assertEqual(normalize_doc_id("PH_2016.PDF"), "PH_2016")
+        self.assertEqual(normalize_doc_id("4026369"), "4026369")
+        self.assertEqual(normalize_doc_id(None), "")
+        ex = row_to_example(
+            {"question": "q", "answer": "a", "answer_format": "Str",
+             "evidence_pages": "[1]", "evidence_sources": "['Text']",
+             "doc_id": "x.pdf"}
+        )
+        self.assertEqual(ex.doc_id, "x")
 
     def test_load_examples(self):
         with tempfile.TemporaryDirectory() as d:
