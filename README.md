@@ -154,6 +154,11 @@ python scripts/09_error_analysis.py --mode summarize --labels error_cases.csv --
 
 ## 3.1 子集抽取（按文档，不是按题）
 
+> **命名说明**：本仓库使用的数据集是 **MMLongBench-Doc**（NeurIPS 2024，135 篇文档 / 1082 题）。
+> 另有一个不同的基准叫 *MMLongBench*（Wang et al., NeurIPS 2025，面向视觉语言长上下文），**不是**本仓库的数据集。
+> 命令行里的 `--kind mmlongbench` 和目录 `data/raw/mmlongbench` 都是 **MMLongBench-Doc** 的简写，仅用于路径。
+> 写报告时统一写全称 **MMLongBench-Doc**。
+
 PDF 体积大、渲染与视觉编码慢，所以**以文档为单位抽子集**：抽中 N 篇 PDF，保留这些文档的**全部**题目。
 
 ```bash

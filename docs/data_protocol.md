@@ -1,5 +1,10 @@
 # 数据协议（MMLongBench-Doc / LongDocURL）
 
+> **命名说明**：主数据集是 **MMLongBench-Doc**（Ma et al., NeurIPS 2024）。
+> 它与另一个基准 *MMLongBench*（Wang et al., NeurIPS 2025，视觉语言长上下文）是不同数据集。
+> 仓库中 `--kind mmlongbench`、`data/raw/mmlongbench`、config 里的 `mmlongbench` 均指 **MMLongBench-Doc**；
+> 报告与论文中统一使用全称 **MMLongBench-Doc**。
+
 本文档记录**已核对**的真实字段与处理约定。写代码或写报告时以此为准。
 
 ## 1. MMLongBench-Doc

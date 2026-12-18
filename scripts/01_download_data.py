@@ -35,7 +35,12 @@ def find_data_files(raw_dir: Path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kind", choices=["mmlongbench", "longdocurl"], default="mmlongbench")
+    ap.add_argument(
+        "--kind",
+        choices=["mmlongbench", "mmlongbench-doc", "longdocurl"],
+        default="mmlongbench",
+        help="mmlongbench / mmlongbench-doc 均指 MMLongBench-Doc 数据集（勿与 MMLongBench 混淆）",
+    )
     ap.add_argument("--out", required=True)
     ap.add_argument("--n-docs", type=int, default=0, help="抽多少篇文档；0 表示全部")
     ap.add_argument("--seed", type=int, default=42)
@@ -44,8 +49,9 @@ def main():
     args = ap.parse_args()
 
     out = Path(args.out)
+    is_mmlongbench = args.kind in ("mmlongbench", "mmlongbench-doc")
 
-    if args.kind == "mmlongbench":
+    if is_mmlongbench:
         # 第一段：只下题目数据，先不要 documents/（几十~上百 MB，可能很大）
         result = download_dataset(
             out,
@@ -92,7 +98,7 @@ def main():
     log(f"子集已写出: {sub_dir / 'examples.jsonl'}（{len(sub['examples'])} 题 / {rep['selected_docs']} 篇文档）")
 
     # 第二段：只下载被抽中文档的 PDF（MMLongBench-Doc）
-    if args.kind == "mmlongbench" and not args.no_pdfs:
+    if is_mmlongbench and not args.no_pdfs:
         info = download_documents(out, rep["doc_ids"])
         log(f"PDF 下载结果: {info}")
     elif args.kind == "longdocurl":
