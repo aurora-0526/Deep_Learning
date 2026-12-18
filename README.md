@@ -221,13 +221,18 @@ python scripts/01b_extract_archives.py \
 
 ## 5. 实验指标
 
-| 指标 | 分母 |
+| 指标 | 分母 / 定义 |
 |---|---|
-| Accuracy / F1 | 可回答题 |
-| Recall@k / AllEvidenceHit | 可回答且 `evidence_pages` 非空的题 |
-| Correct Abstention Rate | 不可回答题 |
-| False Abstention Rate | 可回答题 |
-| tokens / 延迟 | 全部题 |
+| `accuracy` | 可回答题，官方匹配 score 的均值（Str/List 用 ANLS，可为 0~1） |
+| `overall_accuracy` | 全部题，官方匹配 score 的均值 |
+| `answer_f1` | 官方 F1（sample 级 recall/precision） |
+| `accuracy_binary_answerable` / `answer_f1_macro` | 旧的二值/宏平均口径，仅参考 |
+| `recall@k` / `all_evidence_hit@k` | 可回答且 `evidence_pages` 非空的题 |
+| `correct_abstention_rate` | 不可回答题 |
+| `false_abstention_rate` | 可回答题 |
+| `avg_tokens` / `p50_latency_s` / `p95_latency_s` | 全部题 |
+
+答案匹配规则已对齐 MMLongBench-Doc 官方 `eval/eval_score.py`：`Int` 精确、`Float` 允许 %/$ 与 ×100/÷100、`Str/None` 使用 ANLS(阈值 0.5)、`List` 长度一致且逐元素比较。可用 `scripts/08b_rescore.py --run-dir <run>` 对已有 `records.jsonl` 重算官方口径（不重跑 QA）。
 
 ## 6. 当前状态
 

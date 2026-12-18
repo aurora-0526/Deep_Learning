@@ -64,6 +64,14 @@ class TestPipeline(unittest.TestCase):
         self.assertIn("correct", recs[0])
         self.assertTrue(recs[1]["abstain"])
 
+    def test_page_images_order(self):
+        runner = ExperimentRunner(
+            pages_dir=self.tmp, qa_client=DummyQAClient(), bm25_index=self.idx,
+            config={"retrieval": {"top_k": 2}},
+        )
+        imgs = runner.store.page_images("doc1", [3, 1])
+        self.assertEqual([Path(x).name for x in imgs], ["doc1_p3.png", "doc1_p1.png"])
+
     def test_runner_selector_bm25(self):
         runner = ExperimentRunner(
             pages_dir=self.tmp,

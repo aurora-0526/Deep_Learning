@@ -74,6 +74,12 @@ class TestMetricsDenominators(unittest.TestCase):
         self.assertAlmostEqual(m["all_evidence_hit@5"], 1.0)
         self.assertAlmostEqual(m["correct_abstention_rate"], 1.0)
         self.assertAlmostEqual(m["false_abstention_rate"], 0.0)
+        # 官方口径：answerable 的 score 均值 = (1+0)/2
+        self.assertAlmostEqual(m["accuracy"], 0.5)
+        # overall：含不可回答题，答 "Not answerable" 的 score = 1
+        self.assertAlmostEqual(m["overall_accuracy"], 2 / 3, places=3)
+        # 官方 F1：recall=1/2, precision=1/2 → F1=0.5
+        self.assertAlmostEqual(m["answer_f1"], 0.5)
 
     def test_evidence_helpers(self):
         self.assertAlmostEqual(evidence_recall([1, 3], [1, 2]), 0.5)

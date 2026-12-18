@@ -23,6 +23,7 @@ from ..selector.infer import EvidenceSelector
 from ..utils import Timer, log, resolve_page_image, write_json, write_jsonl
 from .answer_match import is_correct, is_abstention
 from .metrics import compute_metrics
+from .official_score import eval_score
 
 
 def _mean_pool(emb: np.ndarray) -> np.ndarray:
@@ -52,12 +53,13 @@ class DocStore:
         return {p["page"]: p.get("text", "") for p in meta["pages"] if p["page"] in want}
 
     def page_images(self, doc_id: str, pages: List[int]) -> List[str]:
+        """按传入的 pages 顺序返回图片，保证与 page_numbers 一一对应。"""
         meta = self.get(doc_id)
-        want = set(pages)
+        by_page = {p["page"]: p["image"] for p in meta["pages"]}
         return [
-            str(resolve_page_image(self.pages_dir, p["image"]))
-            for p in meta["pages"]
-            if p["page"] in want
+            str(resolve_page_image(self.pages_dir, by_page[pg]))
+            for pg in pages
+            if pg in by_page
         ]
 
 
@@ -268,6 +270,9 @@ class ExperimentRunner:
                 "wall_s": round(t.elapsed, 3),
             }
             rec["correct"] = is_correct(rec)
+            rec["official_score"] = eval_score(
+                ex.answer, resp.get("answer", ""), ex.answer_format
+            )
             records.append(rec)
             if i % 10 == 0:
                 log(f"[{method}] {i}/{len(examples)} 完成")
