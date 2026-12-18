@@ -5,7 +5,9 @@
         --pages data/pages --bm25 data/index/bm25.json --method text_rag --limit 20
 """
 import argparse
+import hashlib
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +20,7 @@ from src.qa.client import DummyQAClient, QAClient  # noqa: E402
 from src.retrieval.bm25 import BM25Index  # noqa: E402
 from src.selector.infer import EvidenceSelector  # noqa: E402
 from src.selector.train import load_weights  # noqa: E402
-from src.utils import log, make_run_dir, write_json  # noqa: E402
+from src.utils import git_commit, log, make_run_dir, write_json  # noqa: E402
 
 
 def main():
@@ -33,6 +35,11 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--config", default=None)
     ap.add_argument("--out", default="runs")
+    ap.add_argument(
+        "--tag",
+        default="",
+        help="运行标签：写入目录名和 run_meta，用于区分同一方法的消融/权重，如 a1、a2、a3、a4",
+    )
     ap.add_argument("--dummy", action="store_true", help="用假 QA 冒烟测试，不调 API")
     ap.add_argument(
         "--no-iterate",
@@ -47,6 +54,27 @@ def main():
         cfg.setdefault("selector", {})["iterative"] = False
     if args.max_images is not None:
         cfg.setdefault("eval", {})["max_images"] = int(args.max_images)
+
+    # 记录这次 run 的完整上下文（不含 API key），便于区分同一 method 下的不同权重/消融。
+    run_meta = {
+        "method": args.method,
+        "tag": args.tag,
+        "weights": args.weights,
+        "weights_sha256": None,
+        "config_path": args.config,
+        "git_commit": git_commit(),
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "argv": sys.argv[1:],
+        "limit": args.limit,
+        "no_iterate": args.no_iterate,
+        "max_images": args.max_images,
+    }
+    if args.weights:
+        wp = Path(args.weights)
+        if wp.exists():
+            run_meta["weights_sha256"] = hashlib.sha256(wp.read_bytes()).hexdigest()
+    cfg["run"] = run_meta
+
     data_path = args.subset_file or args.data
     if not data_path:
         raise SystemExit("需要 --data 或 --subset-file")
@@ -100,8 +128,13 @@ def main():
         selector=selector,
     )
 
-    run_dir = make_run_dir(args.out, args.method)
+    run_name = args.method + (f"_{args.tag}" if args.tag else "")
+    run_dir = make_run_dir(args.out, run_name)
     write_json(run_dir / "config.json", cfg)
+    write_json(run_dir / "run_meta.json", run_meta)
+    if args.weights and Path(args.weights).exists():
+        # 复制一份权重快照，避免以后重训覆盖后无法追溯
+        (run_dir / "weights_used.json").write_bytes(Path(args.weights).read_bytes())
     metrics = runner.run_and_save(examples, args.method, run_dir, limit=args.limit)
     log(f"结果目录: {run_dir}")
     log(f"指标: {metrics}")

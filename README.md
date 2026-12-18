@@ -250,7 +250,18 @@ python scripts/01b_extract_archives.py \
 ## 7. 复现要求
 
 - 所有随机性使用 `configs/default.json` 中的 `seed`（默认 42）。
-- 每次运行写到 `runs/{timestamp}_{name}/`，含 `config.json`、`records.jsonl`、`metrics.json`。
+- 每次运行写到 `runs/{timestamp}_{method}_{tag}/`，含：
+  - `config.json`：本次生效配置（QA model/base_url、retrieval、selector、eval 等）；
+  - `run_meta.json`：`--tag`、`--weights` 路径、权重 SHA256、git commit、`sys.argv`、创建时间；
+  - `weights_used.json`：使用选择器时，本次权重的快照；
+  - `records.jsonl` / `metrics.json`。
+- 同一方法的消融请用 `--tag` 区分，例如：
+  ```bash
+  python scripts/07_run_qa.py ... --method selector_bm25 \
+    --weights models/mmlongbench/selector/weights.json --tag a0 --out runs/mmlongbench
+  python scripts/07_run_qa.py ... --method selector_bm25 \
+    --weights models/mmlongbench/selector_a1/weights.json --tag a1 --out runs/mmlongbench
+  ```
 - 不要把数据集、模型权重、页面图片提交到 Git（见 `.gitignore`）。
 
 ## 8. 许可与来源
