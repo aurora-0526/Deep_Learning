@@ -11,7 +11,7 @@ rank-bm25>=0.2.2
 
 # Visual retrieval / multimodal QA (requires PyTorch; install on the GPU/NPU host)
 torch>=2.1
-transformers>=4.45
+transformers>=4.49
 colpali-engine>=0.3.0
 accelerate>=0.30
 

@@ -3,10 +3,13 @@
 只在需要视觉检索时导入 torch / colpali_engine；纯 CPU 环境不 import 本模块也能跑其余流程。
 
 用法：
-    r = VisualRetriever("vidore/colqwen2.5-v0.2", device="cuda")
+    r = VisualRetriever("vidore/colqwen2.5-v0.2", device=None)  # 自动选 npu / cuda / cpu
     page_embs = r.encode_images([...png paths...])   # list[np.ndarray (patches, dim)]
     q_emb = r.encode_query("问题文本")                # np.ndarray (tokens, dim)
     score = late_interaction(q_emb, page_embs[i])
+
+昇腾服务器：装好 torch_npu 后自动使用 NPU；也可用 04 脚本的 --device npu 显式指定。
+注意 ColQwen2.5 需要 transformers>=4.49。
 """
 from __future__ import annotations
 
@@ -14,6 +17,24 @@ from pathlib import Path
 from typing import List, Sequence
 
 import numpy as np
+
+
+def detect_device(device: str | None = None) -> str:
+    """选择计算设备：优先昇腾 NPU，其次 CUDA，最后 CPU。"""
+    if device:
+        return device
+    import torch
+
+    try:
+        import torch_npu  # noqa: F401
+
+        if hasattr(torch, "npu") and torch.npu.is_available():
+            return "npu"
+    except Exception:  # noqa: BLE001
+        pass
+    if torch.cuda.is_available():
+        return "cuda"
+    return "cpu"
 
 
 def late_interaction(query_emb: np.ndarray, page_emb: np.ndarray) -> float:
@@ -40,23 +61,21 @@ class VisualRetriever:
         import torch
 
         if self.device is None:
-            if getattr(torch, "cuda", None) and torch.cuda.is_available():
-                self.device = "cuda"
-            else:
-                self.device = "cpu"
+            self.device = detect_device()
 
         name = self.model_name.lower()
         if "colqwen" in name:
             from colpali_engine.models import ColQwen2_5, ColQwen2_5_Processor
+            # 先加载到 CPU 再 .to(device)：比 device_map 更兼容昇腾 NPU
             self.model = ColQwen2_5.from_pretrained(
-                self.model_name, torch_dtype=torch.bfloat16, device_map=self.device
-            ).eval()
+                self.model_name, torch_dtype=torch.bfloat16
+            ).to(self.device).eval()
             self.processor = ColQwen2_5_Processor.from_pretrained(self.model_name)
         elif "colpali" in name:
             from colpali_engine.models import ColPali, ColPaliProcessor
             self.model = ColPali.from_pretrained(
-                self.model_name, torch_dtype=torch.bfloat16, device_map=self.device
-            ).eval()
+                self.model_name, torch_dtype=torch.bfloat16
+            ).to(self.device).eval()
             self.processor = ColPaliProcessor.from_pretrained(self.model_name)
         else:
             raise ValueError(f"不支持的视觉模型: {self.model_name}")
