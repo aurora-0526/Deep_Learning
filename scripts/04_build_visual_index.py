@@ -20,6 +20,7 @@ def main():
     ap.add_argument("--model", default=None)
     ap.add_argument("--device", default=None)
     ap.add_argument("--limit-docs", type=int, default=0)
+    ap.add_argument("--batch-size", type=int, default=4, help="每批图片数；内存不足时调小")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -44,7 +45,7 @@ def main():
             log(f"  [{i}/{len(docs)}] 跳过已存在: {doc_id}")
             continue
         images = [p["image"] for p in meta["pages"]]
-        embs = retriever.encode_images(images)
+        embs = retriever.encode_images(images, batch_size=args.batch_size)
         save_embeddings(target, doc_id, {p["page"]: e for p, e in zip(meta["pages"], embs)})
         spent += len(images)
         log(f"  [{i}/{len(docs)}] {doc_id}: {len(images)} 页")
