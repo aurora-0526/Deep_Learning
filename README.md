@@ -43,20 +43,32 @@ Deep Learning 课程大作业代码仓库。
 ## 2. 环境准备
 
 ```bash
-# 1) 基础依赖（本地 CPU 也能跑数据/指标/选择器部分）
+# 本地 CPU（数据、指标、反事实、选择器）：只装核心依赖
+pip install -r requirements-core.txt
+
+# NVIDIA GPU / 通用环境：全套依赖（含 torch）
 pip install -r requirements.txt
-
-# 2) 视觉检索（ColQwen2.5）——需要 PyTorch
-#    华为云 ModelArts 昇腾：请使用 PyTorch+CANN 镜像，并确认：
-python -c "import torch; print(torch.__version__)"
-#    如需 NPU：pip install torch_npu
-
-# 3) 可选的 LightGBM 排序器（比 numpy 逻辑回归更强）
-pip install lightgbm scikit-learn
 ```
 
 > **重要**：不要在 MindSpore 镜像里跑本仓库的视觉检索/QA 部分（PyTorch 生态）。
 > 数据与指标模块只依赖 numpy/pandas，任何镜像都能跑。
+
+### 昇腾 ModelArts 镜像专用（非常重要）
+
+**不要在昇腾镜像里运行 `pip install -r requirements.txt`。** 镜像自带配套的
+`torch 2.7.1` + `torch_npu 2.7.1.post2`；pip 可能把它降级成 `torch 2.6.0`，
+导致 `import torch` 段错误。正确做法是保留镜像的 torch/torch_npu/torchvision，
+只用 `requirements-ascend.txt`，并先用当前环境的版本生成约束：
+
+```bash
+pip freeze | grep -E '^(torch|torch-npu|torchvision)==' > constraints-ascend.txt
+pip install -c constraints-ascend.txt -r requirements-ascend.txt
+python -c "import torch, torch_npu; print(torch.__version__, torch_npu.__version__, torch.npu.is_available())"
+```
+
+**如果 torch 已经被降级、`import torch` 段错误**：最省事是删掉实例、重建成同一个
+PyTorch 镜像再按上面做；临时恢复可先试 `pip install --no-deps torch==2.7.1`，
+成功后再验证 `torch_npu`。
 
 **Windows 上的两条提示**
 - 若 `pip install -r requirements.txt` 报 `UnicodeDecodeError`/`gbk`，说明读到旧版含中文注释的文件；仓库现在的 requirements 已是纯 ASCII。仍报错时可先 `set PYTHONUTF8=1`。

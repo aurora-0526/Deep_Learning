@@ -23,3 +23,7 @@ __pycache__/
 .ipynb_checkpoints/
 .venv/
 venv/
+
+upload.tar
+*.tar
+*.tar.gz

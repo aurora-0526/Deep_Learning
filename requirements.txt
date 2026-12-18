@@ -1,3 +1,7 @@
+# WARNING: on Huawei Cloud ModelArts *Ascend* images do NOT run this file.
+# It may replace the image's matched torch/torch_npu stack. Use requirements-ascend.txt
+# with constraints generated from `pip freeze` (see README section 2).
+
 # Core (CPU only: data, metrics, counterfactual samples, selector)
 numpy>=1.24
 pandas>=1.5

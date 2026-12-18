@@ -1,0 +1,19 @@
+# For Huawei Cloud ModelArts Ascend (PyTorch 2.7.1 + CANN) images ONLY.
+# DO NOT install torch / torch-npu / torchvision from PyPI in that image:
+# the image ships a matched NPU stack, and pip may replace it with an
+# incompatible wheel (torch 2.7.1 -> 2.6.0 breaks torch_npu -> segfault).
+#
+# Usage on the instance:
+#   pip freeze | grep -E '^(torch|torch-npu|torchvision)==' > constraints-ascend.txt
+#   pip install -c constraints-ascend.txt -r requirements-ascend.txt
+#   python -c "import torch, torch_npu; print(torch.__version__, torch_npu.__version__, torch.npu.is_available())"
+#
+# Versions below match the image stack used in this project:
+# torch 2.7.1, torch_npu 2.7.1.post2, transformers 4.53.1, peft 0.14.0.
+transformers==4.53.1
+huggingface-hub==0.36.2
+tokenizers==0.21.0
+peft==0.14.0
+accelerate>=0.30
+# 0.3.11 supports ColQwen2.5 and works with transformers 4.x
+colpali-engine==0.3.11
