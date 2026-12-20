@@ -1,6 +1,6 @@
 # 项目进度记录
 
-更新时间：**2026-12-20 09:00（Asia/Shanghai）**
+更新时间：**2026-12-20 12:55（Asia/Shanghai）**
 维护方式：手动更新本文件；目录/权重/结果均已 gitignore，不随仓库提交。
 
 ## 环境与数据
@@ -40,10 +40,13 @@
 其他结果：
 - `full_context` 5 题冒烟成功：`D:\深度学习\archive_runs\20261219_231852_full_context_smoke`（45 页全发、未截断；avg 85,965.6 tokens，p50 29.3s）。
   - 冒烟 5 题 accuracy=0.75、overall=0.6、F1=0.6667（样本极小，仅用于确认 API 可用）。
-- ⚠️ `full_context` 全量第一次尝试失败：`runs/mmlongbench/20261219_233807_full_context_main`。
-  - 跑到 60/414 时出现 `403 Forbidden`（Matpool token 权限/账户/额度问题，不是上下文问题）；
-  - 当时 07 还没有逐题落盘，**60 题结果未保存**，该目录 records=0；
-  - 已修复：07 现在逐题写 `records.partial.jsonl`，支持 `--resume` 续跑；QA 报错会附响应体。需先处理 403 再重跑。
+- ⚠️ `full_context` 全量（`runs/mmlongbench/20261219_233807_full_context_main`）：
+  - 第一次尝试跑到 60/414 时 403；旧代码未逐题落盘，**前 60 题结果丢失**；
+  - 修复后第二次（`--resume`）已成功逐题落盘 **382/414** 到 `records.partial.jsonl`，跑到 382 时再次中断；
+  - 第二次的响应体明确为：`insufficient_user_quota`，**剩余额度 ¥-39.127410**（用户额度不足，不是上下文/权限问题）；
+  - Matpool 按后付费从**模力豆**扣费（1 模力豆=1 元），**账户资金余额不能直接用于 API**；需先充值模力豆。
+  - 根据本地 records 的 usage 估算：已完成/已落盘消耗约 **¥44.3**（其中 full_context 382 题约 ¥29.6），加上丢失的 60 题约 **¥4.7**，合计约 **¥49**；若初始模力豆约 ¥10，余额正好约 -¥39.13。
+  - **已落盘的 382 题不会丢**；充值后加 `--resume` 只补剩余 32 题。
 
 ## 当前结论/现象
 
@@ -53,12 +56,12 @@
 
 ## 下一步
 
-1. **先处理 403**：检查 Matpool 控制台模力豆余额、token 权限/账户状态；修复后先跑 1 题测试。
-2. **重跑 full_context 全量**（会从前 60 题重新开始，因为旧结果未落盘）：
+1. **先处理额度**：在 Matpool 用户中心查看**模力豆余额**（不要只看账户资金/API Key 配置额度或旧余额），并核对[消费日志](https://www.matpool.com/user/llm/logs)；充值模力豆。按记录估算，清掉 -¥39.13 并完成剩余实验至少需约 **¥51**（清欠 39.13 + 剩余 32 题约 2.5 + A2/A3/A4 约 9.5），建议充 ¥60–70 留缓冲。
+2. **续跑 full_context 全量**（已有 382 条 partial，只补 32 题）：
    ```powershell
    python scripts\07_run_qa.py --config $C --subset-file $S --pages $P --bm25 $B --method full_context --tag main --limit 0 --out runs\mmlongbench --resume
    ```
-   这次若中断，加 `--resume` 可继续；应会使用已有目录 `20261219_233807_full_context_main`（无 partial，等于重新开始）。
+   这次若中断，再加 `--resume` 可继续；会使用已有目录 `20261219_233807_full_context_main` 和 `records.partial.jsonl`。
 3. 再跑 A2、A3、A4（都全量 414 题，带 `--tag`）。
 4. `python scripts\08_aggregate.py --runs runs --stratify doc_type`
 5. 误差分析：`09_error_analysis.py`，以 A0 为主。
