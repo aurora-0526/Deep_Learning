@@ -152,6 +152,51 @@ class TestPipeline(unittest.TestCase):
         pages = sel.select(ctx)
         self.assertEqual(len(pages), 2)
 
+    def test_run_resumes_after_qa_failure(self):
+        """07 在 QA 报错后应保留已完成记录，并支持续跑不重问。"""
+        class FlakyQA:
+            def __init__(self):
+                self.fail = True
+                self.questions = []
+
+            def ask(self, question, page_texts=None, page_images=None,
+                    page_numbers=None, max_images=60):
+                self.questions.append(question)
+                if self.fail and question == "dogs":
+                    raise RuntimeError("simulated 403")
+                return {
+                    "answer": "Not answerable", "evidence_pages": [],
+                    "abstain": True, "raw": "", "parsed": True,
+                    "tokens_in": 0, "tokens_out": 0, "latency_s": 0.0,
+                    "model": "fake",
+                }
+
+        out = self.tmp / "run_resume"
+        qa = FlakyQA()
+        cfg = {"retrieval": {"top_k": 2}}
+        runner = ExperimentRunner(
+            pages_dir=self.tmp, qa_client=qa, bm25_index=self.idx, config=cfg
+        )
+        with self.assertRaises(RuntimeError):
+            runner.run_and_save(self.examples, "text_rag", out)
+        partial = out / "records.partial.jsonl"
+        self.assertTrue(partial.exists())
+        self.assertEqual(len(partial.read_text(encoding="utf-8").strip().splitlines()), 1)
+
+        qa.fail = False
+        runner2 = ExperimentRunner(
+            pages_dir=self.tmp, qa_client=qa, bm25_index=self.idx, config=cfg
+        )
+        metrics = runner2.run_and_save(self.examples, "text_rag", out, resume=True)
+        rows = [
+            json.loads(line)
+            for line in (out / "records.jsonl").read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        self.assertEqual([r["qid"] for r in rows], ["q1", "q2"])
+        self.assertEqual(metrics["n_total"], 2)
+        self.assertEqual(qa.questions.count("cats"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

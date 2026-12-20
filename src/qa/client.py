@@ -102,7 +102,14 @@ class QAClient:
                 parsed["model"] = self.model
                 return parsed
             except Exception as e:  # noqa: BLE001
-                last_err = e
+                detail = ""
+                response = getattr(e, "response", None)
+                if response is not None:
+                    try:
+                        detail = (response.text or "").strip()
+                    except Exception:  # noqa: BLE001
+                        detail = ""
+                last_err = f"{e} | {detail[:800]}" if detail else e
                 time.sleep(1.5 * (attempt + 1))
         raise RuntimeError(f"QA 请求失败（重试 {self.max_retries} 次）: {last_err}")
 

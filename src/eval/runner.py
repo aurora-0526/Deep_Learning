@@ -224,6 +224,54 @@ class ExperimentRunner:
         }
 
     # ---------------- 执行 ----------------
+    def _build_record(
+        self, ex: Example, method: str, sel: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        pages = sel["pages"]
+        with Timer() as t:
+            if sel["input"] == "text":
+                texts = self.store.page_texts(ex.doc_id, pages)
+                resp = self.qa.ask(ex.question, page_texts=texts)
+            else:
+                images = self.store.page_images(ex.doc_id, pages)
+                resp = self.qa.ask(
+                    ex.question, page_images=images, page_numbers=pages
+                )
+        rec = {
+            "qid": ex.qid,
+            "doc_id": ex.doc_id,
+            "doc_type": ex.doc_type,
+            "doc_pages": self.store.get(ex.doc_id).get("num_pages", 0),
+            "method": method,
+            "run_tag": self.cfg.get("run", {}).get("tag", ""),
+            "qa_model": self.cfg.get("qa", {}).get("model", ""),
+            "selector_weights": self.cfg.get("run", {}).get("weights"),
+            "weights_sha256": self.cfg.get("run", {}).get("weights_sha256"),
+            "question": ex.question,
+            "is_answerable": ex.is_answerable,
+            "answer_format": ex.answer_format,
+            "gold_answer": ex.answer,
+            "gold_evidence": ex.evidence_pages,
+            "evidence_sources": list(ex.evidence_sources),
+            "n_gold_pages": len(ex.evidence_pages),
+            "selected_pages": pages,
+            "input_mode": sel["input"],
+            "truncated": sel.get("truncated", False),
+            "answer": resp.get("answer", ""),
+            "abstain": bool(resp.get("abstain", False)),
+            "model_cited_pages": resp.get("evidence_pages", []),
+            "parsed": resp.get("parsed", False),
+            "tokens_in": resp.get("tokens_in", 0),
+            "tokens_out": resp.get("tokens_out", 0),
+            "latency_s": resp.get("latency_s", round(t.elapsed, 3)),
+            "wall_s": round(t.elapsed, 3),
+        }
+        rec["correct"] = is_correct(rec)
+        rec["official_score"] = eval_score(
+            ex.answer, resp.get("answer", ""), ex.answer_format
+        )
+        return rec
+
     def run(self, examples: List[Example], method: str, limit: int = 0) -> List[Dict[str, Any]]:
         if limit:
             examples = examples[:limit]
@@ -234,60 +282,84 @@ class ExperimentRunner:
             except Exception as e:  # noqa: BLE001
                 log(f"[{i}/{len(examples)}] 选取失败 {ex.qid}: {e}")
                 continue
-            pages = sel["pages"]
-            with Timer() as t:
-                if sel["input"] == "text":
-                    texts = self.store.page_texts(ex.doc_id, pages)
-                    resp = self.qa.ask(ex.question, page_texts=texts)
-                else:
-                    images = self.store.page_images(ex.doc_id, pages)
-                    resp = self.qa.ask(
-                        ex.question, page_images=images, page_numbers=pages
-                    )
-            rec = {
-                "qid": ex.qid,
-                "doc_id": ex.doc_id,
-                "doc_type": ex.doc_type,
-                "doc_pages": self.store.get(ex.doc_id).get("num_pages", 0),
-                "method": method,
-                "run_tag": self.cfg.get("run", {}).get("tag", ""),
-                "qa_model": self.cfg.get("qa", {}).get("model", ""),
-                "selector_weights": self.cfg.get("run", {}).get("weights"),
-                "weights_sha256": self.cfg.get("run", {}).get("weights_sha256"),
-                "question": ex.question,
-                "is_answerable": ex.is_answerable,
-                "answer_format": ex.answer_format,
-                "gold_answer": ex.answer,
-                "gold_evidence": ex.evidence_pages,
-                "evidence_sources": list(ex.evidence_sources),
-                "n_gold_pages": len(ex.evidence_pages),
-                "selected_pages": pages,
-                "input_mode": sel["input"],
-                "truncated": sel.get("truncated", False),
-                "answer": resp.get("answer", ""),
-                "abstain": bool(resp.get("abstain", False)),
-                "model_cited_pages": resp.get("evidence_pages", []),
-                "parsed": resp.get("parsed", False),
-                "tokens_in": resp.get("tokens_in", 0),
-                "tokens_out": resp.get("tokens_out", 0),
-                "latency_s": resp.get("latency_s", round(t.elapsed, 3)),
-                "wall_s": round(t.elapsed, 3),
-            }
-            rec["correct"] = is_correct(rec)
-            rec["official_score"] = eval_score(
-                ex.answer, resp.get("answer", ""), ex.answer_format
-            )
-            records.append(rec)
+            records.append(self._build_record(ex, method, sel))
             if i % 10 == 0:
                 log(f"[{method}] {i}/{len(examples)} 完成")
         return records
 
     def run_and_save(
-        self, examples: List[Example], method: str, output_dir: str | Path, limit: int = 0
+        self,
+        examples: List[Example],
+        method: str,
+        output_dir: str | Path,
+        limit: int = 0,
+        resume: bool = False,
     ) -> Dict[str, Any]:
+        """逐题落盘到 records.partial.jsonl；resume=True 时跳过已完成的 qid。"""
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
-        records = self.run(examples, method, limit=limit)
+        if resume and (output_dir / "metrics.json").exists():
+            metrics = json.loads((output_dir / "metrics.json").read_text(encoding="utf-8"))
+            log(f"[{method}] 检测到已完成结果，跳过: {output_dir}")
+            return metrics
+        if limit:
+            examples = examples[:limit]
+
+        partial = output_dir / "records.partial.jsonl"
+        records: List[Dict[str, Any]] = []
+        done: set[str] = set()
+        if resume and partial.exists():
+            for line in partial.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    log(f"[{method}] 忽略损坏的 partial 行")
+                    continue
+                qid = row.get("qid")
+                if not qid or qid in done:
+                    continue
+                if row.get("method") not in (None, method):
+                    raise RuntimeError(
+                        f"续跑目录 {output_dir} 的方法不一致: {row.get('method')} != {method}"
+                    )
+                if row.get("run_tag") and row["run_tag"] != self.cfg.get("run", {}).get("tag", ""):
+                    raise RuntimeError(f"续跑目录 {output_dir} 的 tag 不一致")
+                expected_model = self.cfg.get("qa", {}).get("model")
+                if row.get("qa_model") and expected_model and row["qa_model"] != expected_model:
+                    raise RuntimeError(
+                        f"续跑目录 {output_dir} 的 QA 模型不一致: "
+                        f"{row['qa_model']} != {expected_model}"
+                    )
+                expected_sha = self.cfg.get("run", {}).get("weights_sha256")
+                if (
+                    row.get("weights_sha256")
+                    and expected_sha
+                    and row["weights_sha256"] != expected_sha
+                ):
+                    raise RuntimeError(f"续跑目录 {output_dir} 的权重哈希不一致")
+                records.append(row)
+                done.add(qid)
+            log(f"[{method}] 续跑：已有 {len(records)} 题，继续剩余 {len(examples) - len(records)} 题")
+
+        with open(partial, "a", encoding="utf-8") as f:
+            for ex in examples:
+                if ex.qid in done:
+                    continue
+                try:
+                    sel = self.select(method, ex)
+                except Exception as e:  # noqa: BLE001
+                    log(f"[{method}] 选取失败 {ex.qid}: {e}")
+                    continue
+                rec = self._build_record(ex, method, sel)
+                records.append(rec)
+                done.add(ex.qid)
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                f.flush()
+                if len(records) % 10 == 0:
+                    log(f"[{method}] {len(records)}/{len(examples)} 完成")
+
         write_jsonl(output_dir / "records.jsonl", records)
         metrics = compute_metrics(records, k=int(self.cfg.get("retrieval", {}).get("top_k", 5)))
         write_json(output_dir / "metrics.json", metrics)

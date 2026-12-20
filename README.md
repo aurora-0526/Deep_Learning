@@ -254,7 +254,9 @@ python scripts/01b_extract_archives.py \
   - `config.json`：本次生效配置（QA model/base_url、retrieval、selector、eval 等）；
   - `run_meta.json`：`--tag`、`--weights` 路径、权重 SHA256、git commit、`sys.argv`、创建时间；
   - `weights_used.json`：使用选择器时，本次权重的快照；
-  - `records.jsonl` / `metrics.json`。
+  - `records.jsonl` / `metrics.json`；逐题检查点 `records.partial.jsonl`。
+- **运行中断**（网络、403、额度等）后不会丢已完成记录：之后重跑同一条命令加 `--resume` 即可（自动找 `--out` 下最新未完成的同 method+tag 目录），或用 `--resume-dir <dir>` 显式指定。续跑会跳过 partial 中已完成的 qid，并校验 method、tag、QA model、权重哈希，避免把不同实验混在一起。
+  - 注意：`403 Forbidden` 通常是 Matpool token 权限/账户/额度问题，不是上下文窗口问题；新版会在报错里附上响应体，请先检查控制台余额和 token 权限。
 - 同一方法的消融请用 `--tag` 区分，例如：
   ```bash
   python scripts/07_run_qa.py ... --method selector_bm25 \
