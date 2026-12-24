@@ -76,6 +76,12 @@ def lists(g,p,soft):
     return min(match(x,y) for x,y in zip(sorted(g,key=order),sorted(p,key=order)))
 
 
+def ungroup_number(value):
+    """Remove valid thousands separators only in explicitly numeric fields."""
+    s = str(value).strip().lstrip('$').rstrip('%').strip()
+    return s.replace(',', '') if GROUP.fullmatch(s) else value
+
+
 def rescore(r,ds):
     gold,pred = r['gold_answer'],r.get('answer','')
     t = TYPES.get(str(r['answer_format']).strip().lower())
@@ -97,6 +103,7 @@ def rescore(r,ds):
         flags.append('flag_refusal_conflict')
     if r.get('abstain') is True and str(pred).strip().casefold() not in ('','not answerable','无法回答','不可回答'):
         flags.append('flag_answer_conflict')
+    original = None
     if not parsed:
         score = strict = None
         outcome = 'parse_failed'
@@ -113,12 +120,16 @@ def rescore(r,ds):
             strict = lists(g,p,False)
             score = lists(g,p,True)
         else:
-            strict = score = scalar(gold,pred,t)
-            if t in ('int','float') and GROUP.fullmatch(str(pred).strip()):
-                flags.append('numeric_separator')
+            original = strict = score = scalar(gold,pred,t)
+            if t in ('int','float'):
+                g,p = ungroup_number(gold),ungroup_number(pred)
+                if (g,p)!=(gold,pred):
+                    flags.append('numeric_separator')
+                    strict = score = scalar(g,p,t)
         outcome = ('refuse' if abstain else 'unsupported_answer' if not a else
                    'full' if strict==1 else 'partial' if strict>0 else 'zero')
     return dict(valid=parsed, refused=int(abstain) if parsed else None,
+                strict_v1=original if original is not None else strict,
                 outcome=outcome, legacy_score=old, list_soft=score, common_strict=strict,
                 score_delta=strict-float(old) if score is not None and old is not None else None,
                 flags='|'.join(flags))

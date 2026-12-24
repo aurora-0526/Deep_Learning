@@ -11,8 +11,9 @@ from .dashboard import render
 from .common import (RUN,LDU_DIR,MM_DIR,LDU_PAGES,MM_PAGES,MM_RUNS,JPEG,ENCODER,
                      PROTOCOL,require,source,save,write,read,table,sha,V,B,T,H,KS)
 from .ranking import ranks
-from .design import plan,summarize_rank,signals
-from .archive import archives,collect
+from .design import plan,summarize_rank,signals,REM,CTRL
+from .archive import archives,collect,key
+from .score import rescore
 from .analysis import report
 from .qa import load_new,run
 
@@ -101,6 +102,25 @@ def doctor(args):
     print('通过题单与页码检查',len(qs),'题',len(docs),'篇。排名、问答文件可以稍后补齐。')
 
 
+def full_removals(ds,qa,cache):
+    """Use only already observed, fully covered, full-score visual baselines."""
+    filtered={m:{} for m in (V,REM,CTRL)}
+    for q,r in qa.get(V,{}).items():
+        if q not in qa.get(REM,{}) or q not in qa.get(CTRL,{}):
+            continue
+        old=cache.get(key(r))
+        if not old or not r['is_answerable'] or not r['gold_evidence']:
+            continue
+        if not set(r['gold_evidence']).issubset(r['selected_pages']):
+            continue
+        if rescore(old,ds)['outcome']!='full':
+            continue
+        for m in filtered:
+            filtered[m][q]=qa[m][q]
+    require(filtered[V], '没有已缓存且找齐、满分、可做两种移页对照的 visual5 题目。')
+    return filtered
+
+
 def main(argv=None):
     p=argparse.ArgumentParser(description='固定页面预算实验。默认本地分析，不调用 API。')
     sp=p.add_subparsers(dest='dataset',required=True)
@@ -115,6 +135,8 @@ def main(argv=None):
             s.add_argument('--model',default=ENCODER)
             s.add_argument('--device',default=None)
         s.add_argument('--qa',nargs='+',metavar='METHOD',help='指定共同题目的方法，默认只预览')
+        s.add_argument('--only-full',action='store_true',
+                       help='仅对已有 visual5 找齐且满分的题做成对移页实验，先筛选再应用 --limit')
         s.add_argument('--limit',type=int,default=0,help='所选方法共享的前 N 道题，含缓存题')
         s.add_argument('--scope',choices=['all','short','long','answerable','unanswerable'],default='all')
         s.add_argument('--paid',action='store_true',help='实际发送缺少的请求，还需确认码')
@@ -126,12 +148,14 @@ def main(argv=None):
         return combine(a.files)
     require(bool(a.confirm)==a.paid and (not a.paid or a.qa),'付费参数必须与 --qa 和同一次预览的确认码同时提供')
     require(a.qa or (not a.limit and a.scope=='all'),'--scope 或 --limit 仅适用于 --qa')
+    require(not a.only_full or (len(a.qa or [])==3 and set(a.qa)=={V,REM,CTRL}),
+            '--only-full 只能与 --qa visual5 remove_gold remove_other 一起使用')
     if a.doctor:
         return doctor(a)
     qs,docs=source(ds)
     base=RUN/ds
     out=base/'report'
-    notes=[]
+    notes=['项目评分 1.1。整数和浮点题统一处理合法千分位。原项目评分见 strict_v1。']
     old,cache=archives(ds,qs,a,notes)
     load_new(ds,qs,docs,cache)
     rg=ranks(ds,qs,docs,old,a,notes)
@@ -151,7 +175,8 @@ def main(argv=None):
         print(note)
     report(out/'retrieval',ret,ds,False)
     if a.qa:
-        run(ds,qa,docs,cache,a)
+        selected=full_removals(ds,qa,cache) if a.only_full else qa
+        run(ds,selected,docs,cache,a)
     got=collect(out,qa,cache)
     by=report(out/'qa',got,ds,True)
     signals(cases,by,out)

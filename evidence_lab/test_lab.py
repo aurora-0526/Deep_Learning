@@ -15,7 +15,7 @@ from PIL import Image
 from src.retrieval.bm25 import build_from_pages
 from src.retrieval.visual import VisualRetriever,save_embeddings
 from src.qa.prompts import build_user_content
-from .__main__ import main,csv_rows
+from .__main__ import main,csv_rows,full_removals
 from .analysis import metric,detail,stats,paired_deltas
 from .archive import RUN_NAMES,CONFIG,key,PROMPT
 from .common import (LDU_DIR,LDU_PAGES,MM_DIR,MM_PAGES,MM_RUNS,MM_INDEX,JPEG,PROTOCOL,
@@ -146,6 +146,66 @@ class Lab(unittest.TestCase):
             self.assertEqual(rescore(dict(r,answer="['B','A']"),ds)['common_strict'],1)
             self.assertEqual(rescore(dict(r,answer='Not answerable',parsed=False),ds)['outcome'],'parse_failed')
             self.assertEqual(rescore(dict(r,answer='100.9',answer_format='Float',gold_answer='100'),ds)['common_strict'],1)
+
+    def test_grouped_numbers(self):
+        r=dict(gold_answer='1886',answer='1,886',answer_format='Int',is_answerable=True,parsed=True)
+        for ds in ('ldu','mm'):
+            v=rescore(r,ds)
+            self.assertEqual((v['strict_v1'],v['common_strict'],v['outcome']),(0,1,'full'))
+            self.assertEqual(rescore(dict(r,answer='18,86'),ds)['common_strict'],0)
+            self.assertEqual(rescore(dict(r,answer='1,887'),ds)['common_strict'],0)
+            self.assertEqual(rescore(dict(r,answer='1,886',answer_format='Str'),ds)['strict_v1'],
+                             rescore(dict(r,answer='1,886',answer_format='Str'),ds)['common_strict'])
+            self.assertEqual(rescore(dict(r,gold_answer='-2,000',answer='-2000'),ds)['common_strict'],1)
+            self.assertEqual(rescore(dict(r,answer='$1,886.00',answer_format='Float'),ds)['common_strict'],1)
+            self.assertEqual(rescore(dict(r,answer='1,999',answer_format='Float'),ds)['common_strict'],0)
+            self.assertIsNone(rescore(dict(r,parsed=False),ds)['strict_v1'])
+            self.assertEqual(rescore(dict(r,abstain=True),ds)['outcome'],'refuse')
+
+    def test_only_full_filter(self):
+        qa={m:{} for m in (V,REM,CTRL)}
+        cache={}
+        for i in range(7):
+            x=dict(example(0,12),qid=str(i),answer='1886')
+            for m in qa:
+                qa[m][str(i)]=raw_record(x,m,[1,2,3,4,5] if i!=2 else [2,3,4,5,6])
+            r=qa[V][str(i)]
+            if i!=3:
+                cache[key(r)]=dict(response(r),answer='1,886' if i!=1 else '42',
+                                   parsed=i!=4,abstain=i==5)
+        del qa[CTRL]['6']
+        selected=full_removals('ldu',qa,cache)
+        for m in selected:
+            self.assertEqual(list(selected[m]),['0'])
+        self.assertEqual(len(qa[V]),7)
+        with self.assertRaises(ValueError):
+            full_removals('ldu',qa,{})
+        with self.assertRaises(ValueError):
+            main(['ldu','--only-full','--qa',V,T,'--limit','1'])
+
+    @patch('evidence_lab.qa.QAClient.ask',return_value=dict(parsed=True,answer='7'))
+    def test_only_full_calls_and_reuse(self,mock):
+        fixture('ldu')
+        cmd=['ldu','--vectors','vectors.zip','--qa',V,REM,CTRL,'--only-full','--scope','short','--limit','26']
+        main(cmd)
+        mock.assert_not_called()
+        pending=read_csv(RUN/'ldu/preview.csv')
+        self.assertEqual(len(pending),4)
+        code=self.stdout.getvalue().split('确认码 ')[1].split()[0]
+        with self.assertRaises(ValueError):
+            main(cmd+['--paid','--confirm','stale'])
+        mock.assert_not_called()
+        with patch.dict(os.environ,MATPOOL_API_KEY='fake'):
+            main(cmd+['--paid','--confirm',code])
+            main(cmd)
+        self.assertEqual(mock.call_count,4)
+        self.assertEqual(read_csv(RUN/'ldu/preview.csv'),[])
+        rows=read_csv(RUN/'ldu/report/qa/removal_control.csv')
+        self.assertEqual(rows[0]['n_original_full'],'2')
+        self.assertEqual([float(rows[0][k]) for k in
+            ('original_score','remove_gold_score','remove_other_score')],[1.,1.,1.])
+        allrows=read_csv(RUN/'ldu/report/qa/summary.csv')
+        self.assertEqual(next(r['n'] for r in allrows if r['method']==V and r['group']=='all'),'10')
 
     def test_zero_bm25_is_not_padded(self):
         xs=fixture('mm',(5,),(12,))

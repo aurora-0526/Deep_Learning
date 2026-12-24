@@ -82,6 +82,8 @@ def stats(rs,qa):
     d.update(valid=len(good),reused_from_other_method=sum(r.get('shared_input',False) for r in good),
              parse_failed=c['parse_failed'],n_answerable=len(ans),n_unanswerable=len(un),
              common_strict_answerable=avg(r['common_strict'] for r in ans),
+             strict_v1_answerable=avg(r['strict_v1'] for r in ans),
+             numeric_changed_n=sum(r['strict_v1']!=r['common_strict'] for r in ans),
              list_soft_answerable=avg(r['list_soft'] for r in ans),
              full_rate=avg(r['outcome']=='full' for r in ans),n_joint=len(joint),
              joint_n=sum(r['all_hit'] and r['outcome']=='full' for r in joint),
@@ -233,6 +235,9 @@ def report(out,groups,ds,qa):
             if y and z and all(t['valid'] for t in (x,y,z)) and z['outcome']=='full':
                 triples.append((x,y))
         table(out/'removal_control.csv',[dict(n_original_full=len(triples),
+            original_score=1.0 if triples else None,
+            remove_gold_score=avg(x['common_strict'] for x,y in triples),
+            remove_other_score=avg(y['common_strict'] for x,y in triples),
             drop_gold=sum(x['outcome']!='full' for x,y in triples),
             drop_other=sum(y['outcome']!='full' for x,y in triples),
             delta_score=avg(x['common_strict']-y['common_strict'] for x,y in triples))])
